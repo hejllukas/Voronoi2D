@@ -9,8 +9,8 @@
 
 #include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
-#include "numeric/ulp_comparison.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 
@@ -101,12 +101,24 @@ SweepDiagram::NewEdges SweepDiagram::insert_edge(
     return {&new_edge1, &new_edge2};
 }
 
+std::size_t SweepDiagram::end_vertex(const SweepEdge *edge) const
+{
+    const SweepVertex *vertex = edge->end();
+    return vertex ? vertex - &vertices_[0] : vertices_.size();
+}
+
+void SweepDiagram::set_degenerate(SweepEdge *edge)
+{
+    edge->set_degenerate();
+    edge->twin()->set_degenerate();
+}
+
 void SweepDiagram::finish()
 {
     // Remove degenerate edges.
     EdgeIterator last_edge = edges_.begin();
     for (EdgeIterator it = edges_.begin(); it != edges_.end(); it += 2) {
-        if (!it->is_infinite() && are_same(*it->start(), *it->end())) {
+        if (it->is_degenerate()) {
             remove_edge(&(*it));
         } else {
             if (it != last_edge) {
@@ -135,6 +147,10 @@ void SweepDiagram::finish()
     for (EdgeIterator it = edges_.begin(); it != edges_.end(); ++it) {
         it->cell()->incident_edge(&(*it));
         if (it->start()) {
+            if (!it->start()->incident_edge()) {
+                join_vertices(&(*it));
+            }
+
             it->start()->incident_edge(&(*it));
         }
     }
@@ -244,24 +260,22 @@ bool SweepDiagram::is_linear_edge(const SiteEvent &site1, const SiteEvent &site2
     return !(site1.is_segment() ^ site2.is_segment());
 }
 
-bool SweepDiagram::are_same(const SweepVertex &vertex1, const SweepVertex &vertex2)
+void SweepDiagram::join_vertices(SweepEdge *first_edge)
 {
-    constexpr unsigned int max_ulps = 128;
-    const UlpComparison    compare_ulps;
-    return compare_ulps(vertex1.x(), vertex2.x(), max_ulps) == 0 &&
-           compare_ulps(vertex1.y(), vertex2.y(), max_ulps) == 0;
+    SweepVertex *vertex = first_edge->start();
+    SweepEdge   *edge   = first_edge;
+    do {
+        vertex = std::max(vertex, edge->start());
+        edge   = edge->next_around_start();
+    } while (edge != first_edge);
+    do {
+        edge->start(vertex);
+        edge = edge->next_around_start();
+    } while (edge != first_edge);
 }
 
 void SweepDiagram::remove_edge(SweepEdge *edge)
 {
-    // The edges around the other vertex move to the start of the edge.
-    SweepVertex *vertex       = edge->start();
-    SweepEdge   *updated_edge = edge->twin()->next_around_start();
-    while (updated_edge != edge->twin()) {
-        updated_edge->start(vertex);
-        updated_edge = updated_edge->next_around_start();
-    }
-
     SweepEdge *edge1 = edge;
     SweepEdge *edge2 = edge->twin();
 

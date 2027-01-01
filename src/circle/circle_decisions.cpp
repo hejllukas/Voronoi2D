@@ -185,6 +185,19 @@ bool CirclePredicate::set_exact_center(CircleEvent &circle)
     return true;
 }
 
+bool CirclePredicate::verify(CircleEvent &circle) const
+{
+    // An exact center never changes, also when only the right edge of the
+    // circle is not accurate.
+    if (circle.has_exact_center() || (circle.is_accurate() && CircleCheck::is_center_accurate(circle))) {
+        return true;
+    }
+
+    circle.is_accurate(false);
+    round_exactly(circle);
+    return is_event(circle);
+}
+
 void CirclePredicate::round_exactly(CircleEvent &circle)
 {
     OneCircleNumbers numbers;
@@ -224,6 +237,50 @@ bool CirclePredicate::is_event(const CircleEvent &circle) const
     return is_ordered(exact, site1, site2, site3);
 }
 
+int CirclePredicate::compare_on_bisector(const CircleEvent &circle1,
+                                         const CircleEvent &circle2,
+                                         const SiteEvent   &site1,
+                                         const SiteEvent   &site2) const
+{
+    const Direction direction = direction_of(site1, site2);
+    const double    x         = static_cast<double>(direction.x);
+    const double    y         = static_cast<double>(direction.y);
+    const double    value     = (circle1.x() - circle2.x()) * x + (circle1.y() - circle2.y()) * y;
+    const double    size      = (std::fabs(circle1.x()) + std::fabs(circle2.x())) * std::fabs(x) +
+                                (std::fabs(circle1.y()) + std::fabs(circle2.y())) * std::fabs(y);
+    const double    error =
+        (CircleCheck::expected_error(circle1) + CircleCheck::expected_error(circle2)) * (std::fabs(x) + std::fabs(y));
+    if (circle1.is_accurate() && circle2.is_accurate() && is_certain(value, size, error)) {
+        return is_neg(value) ? -1 : 1;
+    }
+
+    if (circle1.has_exact_center() && circle2.has_exact_center()) {
+        const double way_x = (circle1.x() - circle2.x()) * exact_scale;
+        const double way_y = (circle1.y() - circle2.y()) * exact_scale;
+        if (is_short(way_x) && is_short(way_y)) {
+            return sign_of_way(way_x, way_y, direction.x, direction.y);
+        }
+    }
+
+    return compare_exactly(circle1, circle2, direction);
+}
+
+Direction CirclePredicate::direction_of(const SiteEvent &site1, const SiteEvent &site2)
+{
+    if (!site1.is_segment() && !site2.is_segment()) {
+        const Direction way = site2.from() - site1.from();
+        return {way.y, -way.x};
+    }
+
+    const SiteEvent &segment = site1.is_segment() ? site1 : site2;
+    const Direction  way     = segment.to() - segment.from();
+    if (ends_in(site1, site2) || ends_in(site2, site1)) {
+        return {way.y, -way.x};
+    }
+
+    return site1.is_segment() ? Direction{-way.x, -way.y} : way;
+}
+
 int CirclePredicate::corner_index(const CircleEvent &circle)
 {
     for (int i = 0; i < 3; ++i) {
@@ -234,6 +291,14 @@ int CirclePredicate::corner_index(const CircleEvent &circle)
     }
 
     return -1;
+}
+
+int CirclePredicate::compare_exactly(const CircleEvent &circle1, const CircleEvent &circle2, const Direction &direction)
+{
+    BisectorNumbers                    numbers;
+    const ExactCircle<BisectorNumbers> exact1(numbers, circle1);
+    const ExactCircle<BisectorNumbers> exact2(numbers, circle2);
+    return exact1.compare(exact2, direction.x, direction.y, 0);
 }
 
 bool CirclePredicate::touches(LazyExactCircle &exact, const SiteEvent &site) const

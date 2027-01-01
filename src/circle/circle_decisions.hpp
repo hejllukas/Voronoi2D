@@ -59,6 +59,14 @@ public:
      */
     static bool set_exact_center(CircleEvent &circle);
 
+    /**
+     * @brief Checks the rounded center of an event.
+     *
+     * When it may be less accurate than the filters expect, the event is decided again without it and the exact center
+     * is rounded. Returns false if there is no event.
+     */
+    [[nodiscard]] bool verify(CircleEvent &circle) const;
+
     static void round_exactly(CircleEvent &circle);
 
     /**
@@ -68,6 +76,24 @@ public:
      * the first one does not have to be the first one from the sweepline.
      */
     [[nodiscard]] bool is_event(const CircleEvent &circle) const;
+
+    /**
+     * @brief Compares two circles on the bisector of two neighboring arcs, the lower arc is first.
+     *
+     * The bisector gets to the first circle before the second one if the result is negative, and zero means that the
+     * circles are the same.
+     */
+    int compare_on_bisector(const CircleEvent &circle1,
+                            const CircleEvent &circle2,
+                            const SiteEvent   &site1,
+                            const SiteEvent   &site2) const;
+
+    /**
+     * @brief Returns the direction in which the breakpoint of two neighboring arcs moves, the lower arc is first.
+     *
+     * For a curved bisector it is the direction of the segment, where the center always moves forward too.
+     */
+    static Direction direction_of(const SiteEvent &site1, const SiteEvent &site2);
 
     /**
      * @brief Returns the index of the site that is a common endpoint of the other two sites, or minus one.
@@ -81,6 +107,8 @@ public:
     }
 
 private:
+    static int compare_exactly(const CircleEvent &circle1, const CircleEvent &circle2, const Direction &direction);
+
     /// A circle that is calculated exactly when a question needs it for the first time. More questions about the same
     /// circle follow each other.
     class LazyExactCircle;

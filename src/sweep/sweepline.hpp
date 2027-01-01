@@ -7,24 +7,35 @@
 
 #pragma once
 
+#include "circle/circle_decisions.hpp"
 #include "circle/circle_event.hpp"
 #include "circle/circle_formation.hpp"
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
-#include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
 #include "sweep/arc_search.hpp"
 #include "sweep/beach_line.hpp"
+#include "sweep/event_order.hpp"
 #include "sweep/event_queue.hpp"
 #include "sweep/sweep_diagram.hpp"
 #include "voronoi2d/geometry.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <queue>
 #include <vector>
 
 namespace voronoi2d::detail {
+
+/**
+ * @brief How the circles are sorted.
+ */
+enum class RunType {
+    Fast, ///< By their rounded right edges.
+    Exact ///< Exactly, which is slow.
+};
 
 /**
  * @brief The decisions of the sweepline.
@@ -34,6 +45,7 @@ struct Predicates
     using EventOrder      = detail::EventOrder;
     using IsBoundaryBelow = detail::IsBoundaryBelow;
     using CircleFormation = detail::CircleFormation<>;
+    using CirclePredicate = detail::CirclePredicate;
 };
 
 /**
@@ -47,6 +59,8 @@ struct Predicates
  *
  * It takes O(n log n) time and O(n) memory for n sites. A segment gives three sites, one for each endpoint and one for
  * its inside.
+ *
+ * The tests make mistakes on purpose with their own decisions.
  */
 template<typename Decisions = Predicates>
 class Sweepline
@@ -67,12 +81,19 @@ public:
      */
     std::size_t insert_segment(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2);
 
-    void construct(SweepDiagram &output);
+    /**
+     * @brief Calculates the diagram. Returns false if the result can't be confirmed.
+     *
+     * The fast run is almost always enough. The exact one is needed when the fast one fails, and then it fails only for
+     * invalid input.
+     */
+    [[nodiscard]] bool construct(SweepDiagram &output, RunType run);
 
 private:
     using SiteIterator    = std::vector<SiteEvent>::const_iterator;
     using EventOrder      = typename Decisions::EventOrder;
     using CircleFormation = typename Decisions::CircleFormation;
+    using CirclePredicate = typename Decisions::CirclePredicate;
     using IsBoundaryBelow = typename Decisions::IsBoundaryBelow;
 
     struct Node
@@ -145,14 +166,16 @@ private:
     void deactivate_circle_event(BoundaryData *value);
 
     /**
-     * @brief Inserts the arc of the next site.
+     * @brief Inserts the arc of the next site. Returns false if the site would not get to its place in the beach line.
      */
-    void process_site_event(SweepDiagram &output);
+    [[nodiscard]] bool process_site_event(SweepDiagram &output);
 
     /**
      * @brief Ends the arc of the next circle. The boundaries A|B and B|C of its neighbors become one boundary A|C.
+     *
+     * Returns false if there is no such event, if it was created for other arcs or if one of the edges would go back.
      */
-    void process_circle_event(SweepDiagram &output);
+    [[nodiscard]] bool process_circle_event(SweepDiagram &output);
 
     /**
      * @brief Inserts the boundaries of the new arc before the position and returns the lowest one.
@@ -165,6 +188,45 @@ private:
                                 const SiteEvent &site_event,
                                 NodeIterator     position,
                                 SweepDiagram    &output);
+
+    /**
+     * @brief Returns the circle of the vertex, without its right edge.
+     */
+    CircleEvent circle_of(std::size_t index, const SweepDiagram &output) const;
+
+    /**
+     * @brief Returns true if the new site can be inserted between the arcs.
+     *
+     * A segment is inside of the arc of its first endpoint. Its second endpoint is between the sides of the segment,
+     * where the temporary node was. Any other point is inside of one arc.
+     */
+    static bool is_place_of(const SiteEvent &site, const SiteEvent &arc1, const SiteEvent &arc2);
+
+    /**
+     * @brief Returns true if both nodes have the same arc between them.
+     */
+    static bool is_same_arc(const SiteEvent &arc1, const SiteEvent &arc2)
+    {
+        return arc1.sorted_index() == arc2.sorted_index() && arc1.is_reversed() == arc2.is_reversed();
+    }
+
+    /**
+     * @brief The bisector between the sites of the event with the given index and with the next one ends in the event.
+     *
+     * Returns false if its other end is farther in the same direction. If both ends are the same, the edge will be
+     * removed.
+     */
+    [[nodiscard]] bool end_bisector(const CircleEvent &circle_event,
+                                    SweepEdge         *bisector,
+                                    int                index,
+                                    SweepDiagram      &output) const;
+
+    /**
+     * @brief Returns true if the bisectors that are left at the end can go to infinity.
+     *
+     * Their directions have to be in the counterclockwise order from the left.
+     */
+    [[nodiscard]] bool are_infinite_bisectors_ordered();
 
     /**
      * @brief Returns the same site from the list where it does not move.
@@ -199,7 +261,18 @@ private:
         PointOrder point_order;
     };
 
-    std::vector<SiteEvent> site_events_;
+    /**
+     * @brief What the diagram does not know about the circle of a vertex.
+     */
+    struct VertexData
+    {
+        std::array<const SiteEvent *, 3> sites;
+        bool                             has_exact_center;
+        bool                             is_accurate;
+    };
+
+    std::vector<VertexData> vertices_;
+    std::vector<SiteEvent>  site_events_;
     /// Every site twice, as it is and with the opposite direction. The circles refer to them.
     std::vector<SiteEvent> directed_sites_;
     SiteIterator           site_event_iterator_;
@@ -209,6 +282,8 @@ private:
     NodeLine        beach_line_;
     IsBoundaryBelow is_boundary_below_;
     CircleFormation form_circle_;
+    CirclePredicate circle_predicate_;
+    bool            is_exact_ = false;
     std::size_t     index_;
 };
 

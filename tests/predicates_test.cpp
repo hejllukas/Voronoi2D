@@ -15,10 +15,9 @@
 #include "circle/circle_formation.hpp"
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
-#include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
 #include "sweep/arc_search.hpp"
-#include "voronoi2d/geometry.hpp"
+#include "sweep/event_order.hpp"
 
 #include <gtest/gtest.h>
 
@@ -167,7 +166,7 @@ TEST(Predicates, OrderOfSites)
                                                    {{0, 1}, {0, 0, 10, 10}},
                                                    {{0, 1, 0, 10}, {0, 0, 10, 10}},
                                                    {{0, 0, 9, 10}, {0, 0, 10, 10}}};
-    const EventOrder                     is_before{};
+    const EventOrder                     is_before;
     for (const std::vector<Site> &order : orders) {
         for (std::size_t i = 0; i < order.size(); ++i) {
             for (std::size_t j = 0; j < order.size(); ++j) {
@@ -180,7 +179,7 @@ TEST(Predicates, OrderOfSites)
 // The right edge decides, then the height of the center.
 TEST(Predicates, OrderOfCircles)
 {
-    const EventOrder is_before{};
+    const EventOrder is_before;
     const Circle     circle(1., 2., 3.);
     for (const Circle &same : {Circle(1., 2., 3.), Circle(-1., 2., 3.)}) {
         EXPECT_FALSE(is_before(circle, same));
@@ -199,8 +198,12 @@ TEST(Predicates, OrderOfCircles)
 // The circle has its center in (1, 2) and its right edge in x = 3.
 TEST(Predicates, OrderOfACircleAndASite)
 {
-    const Circle     circle(1., 2., 3.);
-    const EventOrder is_before{};
+    const Site first(1, 0);
+    const Site second(-1, 2);
+    const Site third(1, 4);
+    Circle     circle(1., 2., 3.);
+    circle.sites(&first, &second, &third);
+    const EventOrder is_before;
     EXPECT_TRUE(is_before(Site(0, 100), circle));
     EXPECT_FALSE(is_before(circle, Site(0, 100)));
     for (const std::int32_t y : {0, 2, 3}) {

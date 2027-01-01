@@ -24,7 +24,10 @@ public:
         segments_(segments)
     {}
 
-    Diagram build();
+    /**
+     * @param skips_fast_run Only the exact run is used. It is needed so rarely that tests would not see it otherwise.
+     */
+    Diagram build(bool skips_fast_run = false);
 
 private:
     /**
@@ -43,7 +46,7 @@ private:
      */
     [[noreturn]] void throw_broken_diagram() const;
 
-    void run_sweepline(SweepDiagram &sweep_diagram) const;
+    void run_sweepline(SweepDiagram &sweep_diagram, bool skips_fast_run) const;
 
     void copy_vertices(const SweepDiagram &sweep_diagram);
 

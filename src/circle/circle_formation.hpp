@@ -25,11 +25,14 @@ class CircleFormation
 public:
     /**
      * @brief Calculates the circle that touches the three sites. Returns false if there is no such event.
+     *
+     * When is_checked is set, the circle also gets an accurate right edge. The exact order of events needs that.
      */
     [[nodiscard]] bool operator()(const SiteEvent &site1,
                                   const SiteEvent &site2,
                                   const SiteEvent &site3,
-                                  CircleEvent     &circle)
+                                  CircleEvent     &circle,
+                                  bool             is_checked = false)
     {
         if (!circle_predicate_.exists(site1, site2, site3)) {
             return false;
@@ -56,6 +59,11 @@ public:
         }
 
         circle_predicate_.set_exact_center(circle);
+        if (is_checked) {
+            check::refine_edge(circle);
+            circle.is_accurate(CircleCheck::is_center_accurate(circle) && CircleCheck::is_edge_accurate(circle));
+        }
+
         return circle_predicate_.is_event(circle);
     }
 

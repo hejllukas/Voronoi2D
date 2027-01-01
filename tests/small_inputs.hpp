@@ -61,7 +61,13 @@ inline std::vector<SmallInput> small_inputs()
             // The straight corner in (2, 0) adds one vertex and one edge.
             {{}, {{{0, 0}, {2, 0}}, {{2, 0}, {4, 0}}}, {5, 1, 10}},
             // The arcs next to the corner touch so smoothly that double can't tell which one is closer.
-            {{}, {{{-67108864, -1}, {0, 0}}, {{0, 0}, {0, -67108863}}}, {5, 3, 14}}};
+            {{}, {{{-67108864, -1}, {0, 0}}, {{0, 0}, {0, -67108863}}}, {5, 3, 14}},
+            // The second wall starts one unit lower, so a circle ends a little behind its start.
+            {{}, {{{20000000, 1}, {20000000, 10000000}}, {{25000000, 0}, {25000000, 10000000}}}, {6, 3, 16}},
+            // Two vertices are different, but their coordinates are the same after rounding.
+            {{},
+             {{{-536870913, 268435455}, {-805306369, 536870913}}, {{-805306368, 536870912}, {-536870912, 805306367}}},
+             {6, 6, 22}}};
 }
 
 } // namespace voronoi2d_test

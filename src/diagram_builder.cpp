@@ -83,7 +83,7 @@ std::string to_string(const Site &site)
 
 } // namespace
 
-Diagram DiagramBuilder::build()
+Diagram DiagramBuilder::build(bool skips_fast_run)
 {
     require_32_bit_indices(points_, segments_);
     require_separate_operations();
@@ -92,7 +92,7 @@ Diagram DiagramBuilder::build()
     }
 
     SweepDiagram sweep_diagram;
-    run_sweepline(sweep_diagram);
+    run_sweepline(sweep_diagram, skips_fast_run);
     copy_vertices(sweep_diagram);
     copy_edges(sweep_diagram);
     copy_cells(sweep_diagram);
@@ -112,7 +112,7 @@ void DiagramBuilder::throw_broken_diagram() const
     throw std::logic_error("The input is valid, but its Voronoi diagram is wrong. Please report it.");
 }
 
-void DiagramBuilder::run_sweepline(SweepDiagram &sweep_diagram) const
+void DiagramBuilder::run_sweepline(SweepDiagram &sweep_diagram, bool skips_fast_run) const
 {
     Sweepline<> sweepline;
     // The points go first, because a shared place belongs to whatever was inserted earlier.
@@ -124,7 +124,18 @@ void DiagramBuilder::run_sweepline(SweepDiagram &sweep_diagram) const
         sweepline.insert_segment(segment.start.x, segment.start.y, segment.end.x, segment.end.y);
     }
 
-    sweepline.construct(sweep_diagram);
+    if (!skips_fast_run && sweepline.construct(sweep_diagram, RunType::Fast)) {
+        return;
+    }
+
+    // The exact run is slow and it can't help a wrong input. Repeated segments do not matter, build() mostly accepts
+    // them and it should not depend on the run.
+    const std::optional<Conflict> conflict = find_conflict(points_, segments_, false);
+    if (conflict) {
+        throw_invalid_input(*conflict);
+    }
+
+    require(sweepline.construct(sweep_diagram, RunType::Exact));
 }
 
 void DiagramBuilder::copy_vertices(const SweepDiagram &sweep_diagram)

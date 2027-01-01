@@ -12,12 +12,14 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 using voronoi2d::build;
 using voronoi2d::Conflict;
 using voronoi2d::find_conflict;
+using voronoi2d::InvalidInput;
 using voronoi2d::Point;
 using voronoi2d::Segment;
 using voronoi2d::SiteType;
@@ -137,4 +139,21 @@ TEST(FindConflict, TooManyPartsAreRefused)
     const std::span<const Segment> no_segments;
     EXPECT_THROW(static_cast<void>(find_conflict(points, no_segments)), std::length_error);
     EXPECT_THROW(static_cast<void>(build(points, no_segments)), std::length_error);
+}
+
+TEST(FindConflict, ExceptionTellsWhichPartsAreWrong)
+{
+    const std::vector<Segment> segments = {{{-50, -50}, {-40, -50}},
+                                           {{0, 0}, {100, 0}},
+                                           {{100, 0}, {0, 100}},
+                                           {{0, 100}, {100, 100}},
+                                           {{100, 100}, {0, 0}}};
+    try {
+        static_cast<void>(build(segments));
+        FAIL() << "There is no exception.";
+    } catch (const InvalidInput &exception) {
+        const Conflict &conflict = exception.conflict();
+        EXPECT_EQ(conflict, (Conflict{{SiteType::Segment, 2}, {SiteType::Segment, 4}}));
+        EXPECT_NE(std::string(exception.what()).find("segment 2 and segment 4"), std::string::npos) << exception.what();
+    }
 }

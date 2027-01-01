@@ -72,7 +72,8 @@ private:
  * the right side the cell of the endpoint, which is only a line there, stays between them. The segment that ends in the
  * corner is the first one. If both of them do, or neither does, it is the one with the lower index.
  *
- * For n points and segments it takes O(n log n) time and O(n) memory.
+ * For n points and segments it takes O(n log n) time and O(n) memory. When the fast calculation can't confirm its own
+ * result, which is rare, find_conflict() checks the input and everything is calculated once more, exactly and slowly.
  *
  * @throws InvalidInput when the diagram could not be calculated correctly. The exception tells which parts of the input
  *     are wrong. A wrong diagram may also be returned without an exception.

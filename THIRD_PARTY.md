@@ -13,11 +13,11 @@ These files contain code or test inputs from Boost.Polygon. All of them were mod
 | `src/numeric/big_integer.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
 | `src/numeric/ulp_comparison.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
 | `src/numeric/wide_exponent_double.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
-| `src/numeric/cross_product.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp`, `include/boost/polygon/detail/voronoi_robust_fpt.hpp` |
-| `src/predicates.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
 | `src/circle/circle_formation.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
-| `src/sweep/arc_search.hpp`, `src/sweep/arc_search.cpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
 | `src/geometry/turn.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
+| `src/sweep/arc_search.hpp`, `src/sweep/arc_search.cpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
+| `src/sweep/event_order.hpp`, `src/sweep/event_order.cpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
+| `src/numeric/cross_product.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp`, `include/boost/polygon/detail/voronoi_robust_fpt.hpp` |
 | `src/circle/circle_event.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
 | `src/sweep/arc_boundary.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
 | `src/sweep/event_queue.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |

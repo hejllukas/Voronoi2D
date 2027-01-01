@@ -264,6 +264,21 @@ public:
         return !is_primary_;
     }
 
+    /**
+     * @brief Returns true if both vertices are the same point.
+     *
+     * Such edges are removed at the end of the construction.
+     */
+    bool is_degenerate() const
+    {
+        return is_degenerate_;
+    }
+
+    void set_degenerate()
+    {
+        is_degenerate_ = true;
+    }
+
 private:
     SweepCell   *cell_  = nullptr;
     SweepVertex *start_ = nullptr;
@@ -272,6 +287,7 @@ private:
     SweepEdge   *prev_  = nullptr;
     bool         is_linear_;
     bool         is_primary_;
+    bool         is_degenerate_ = false;
 };
 
 /**
@@ -356,6 +372,16 @@ public:
                          SweepEdge         *edge23);
 
     /**
+     * @brief Returns the index of the vertex in which the half-edge ends, or the number of vertices if it is not known.
+     */
+    std::size_t end_vertex(const SweepEdge *edge) const;
+
+    /**
+     * @brief Both vertices of the edge are the same point.
+     */
+    void set_degenerate(SweepEdge *edge);
+
+    /**
      * @brief Removes the edges without a length and the vertices that are left without edges, and connects the infinite
      * ones, so that the way around every cell is closed.
      */
@@ -377,12 +403,15 @@ private:
     bool is_linear_edge(const SiteEvent &site1, const SiteEvent &site2) const;
 
     /**
-     * @brief Takes two vertices as the same place when rounding errors could make the difference between them.
+     * @brief The edges around the start of the given edge may come from different vertices, but only degenerate edges
+     * were between them.
+     *
+     * The last of these vertices stays.
      */
-    static bool are_same(const SweepVertex &vertex1, const SweepVertex &vertex2);
+    void join_vertices(SweepEdge *first_edge);
 
     /**
-     * @brief Removes an edge without a length and joins its vertices.
+     * @brief Removes an edge without a length. The vertices are joined later, see join_vertices().
      */
     void remove_edge(SweepEdge *edge);
 

@@ -7,7 +7,9 @@
 
 #pragma once
 
-#include <list>
+#include <cstddef>
+#include <deque>
+#include <functional>
 #include <queue>
 #include <vector>
 
@@ -17,13 +19,17 @@ namespace voronoi2d::detail {
  * @brief The queue of circle events.
  *
  * Some of them become inactive while they wait, and a priority queue can't change its elements. So the events stay in
- * a list and the priority queue only orders their places in it.
+ * one place and the priority queue only orders pointers to them. Adding and removing an event takes O(log n) time for n
+ * events.
  */
 template<typename T, typename Predicate>
 class EventQueue
 {
 public:
-    EventQueue() {}
+    /**
+     * @brief The queue refers to its own members.
+     */
+    EventQueue() : queue_(comparison_) {}
 
     EventQueue(const EventQueue &)            = delete;
     EventQueue &operator=(const EventQueue &) = delete;
@@ -35,14 +41,13 @@ public:
 
     const T &top() const
     {
-        return *queue_.top();
+        return *queue_.top().event;
     }
 
     void pop()
     {
-        const Iterator event = queue_.top();
+        free_events_.push_back(queue_.top().event);
         queue_.pop();
-        events_.erase(event);
     }
 
     /**
@@ -50,25 +55,66 @@ public:
      */
     T &push(const T &new_event)
     {
-        events_.push_front(new_event);
-        queue_.push(events_.begin());
-        return events_.front();
+        T *event;
+        if (free_events_.empty()) {
+            event = &events_.emplace_back(new_event);
+        } else {
+            event = free_events_.back();
+            free_events_.pop_back();
+            *event = new_event;
+        }
+
+        queue_.push(Item{event, pushed_++});
+        return *event;
+    }
+
+    /**
+     * @brief Removes everything and sets the order of the next events.
+     */
+    void clear(const Predicate &predicate = Predicate())
+    {
+        while (!queue_.empty()) {
+            queue_.pop();
+        }
+
+        events_.clear();
+        free_events_.clear();
+        comparison_.is_later_ = predicate;
     }
 
 private:
-    using Iterator = typename std::list<T>::iterator;
+    /**
+     * @brief Event with the order in which it came, that decides between equal events.
+     */
+    struct Item
+    {
+        T          *event;
+        std::size_t push_order;
+    };
 
+    /**
+     * @brief The order of a priority queue, which has the largest item first.
+     */
     struct Comparison
     {
-        bool operator()(const Iterator &event1, const Iterator &event2) const
+        bool operator()(const Item &item1, const Item &item2) const
         {
-            return is_later_(*event1, *event2);
+            if (is_later_(*item1.event, *item2.event)) {
+                return true;
+            }
+
+            return !is_later_(*item2.event, *item1.event) && item1.push_order > item2.push_order;
         }
 
         Predicate is_later_;
     };
 
-    std::priority_queue<Iterator, std::vector<Iterator>, Comparison> queue_;
-    std::list<T>                                                     events_;
+    /// The queue copies its comparison often, so it gets only a reference.
+    Comparison                                                                             comparison_;
+    std::priority_queue<Item, std::vector<Item>, std::reference_wrapper<const Comparison>> queue_;
+    /// The events do not move, the queue refers to them. Places of removed events are used again.
+    std::deque<T>    events_;
+    std::vector<T *> free_events_;
+    std::size_t      pushed_ = 0;
 };
 } // namespace voronoi2d::detail
