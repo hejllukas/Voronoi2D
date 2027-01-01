@@ -10,6 +10,7 @@
 #include "circle/exact_circle.hpp"
 #include "geometry/site.hpp"
 #include "numeric/ulp_comparison.hpp"
+#include "sweep/arc_boundary.hpp"
 #include "voronoi2d/geometry.hpp"
 
 #include <cstdint>
@@ -119,6 +120,21 @@ private:
 
 private:
     UlpComparison compare_ulps;
+};
+
+/**
+ * @brief Finds the place of a new site in the beach line.
+ */
+class IsBoundaryBelow
+{
+public:
+    /**
+     * @brief Returns true if the arcs of the node meet below the new site.
+     */
+    bool operator()(const ArcBoundary &node, const SiteEvent &new_site) const;
+
+private:
+    HitsRightArc hits_right_arc_;
 };
 
 } // namespace voronoi2d::detail

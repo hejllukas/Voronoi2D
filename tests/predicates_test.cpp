@@ -119,8 +119,7 @@ void expect_side(const Site &below, const Site &above, const std::vector<std::pa
 void expect_places(const Border &border, const std::vector<std::pair<Site, bool>> &sites)
 {
     for (const auto &[new_site, is_above] : sites) {
-        EXPECT_EQ(voronoi2d::detail::BoundaryOrder()(border, Border(new_site, new_site)), is_above)
-            << new_site.from().y;
+        EXPECT_EQ(voronoi2d::detail::IsBoundaryBelow()(border, new_site), is_above) << new_site.from().y;
     }
 }
 

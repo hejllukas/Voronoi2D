@@ -13,15 +13,15 @@
 #include "geometry/turn.hpp"
 #include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
+#include "sweep/arc_search.hpp"
+#include "sweep/beach_line.hpp"
 #include "sweep/event_queue.hpp"
 #include "sweep/sweep_diagram.hpp"
 #include "voronoi2d/geometry.hpp"
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <queue>
-#include <utility>
 #include <vector>
 
 namespace voronoi2d::detail {
@@ -32,7 +32,7 @@ namespace voronoi2d::detail {
 struct Predicates
 {
     using EventOrder      = detail::EventOrder;
-    using BoundaryOrder   = detail::BoundaryOrder;
+    using IsBoundaryBelow = detail::IsBoundaryBelow;
     using CircleFormation = detail::CircleFormation<>;
 };
 
@@ -73,10 +73,16 @@ private:
     using SiteIterator    = std::vector<SiteEvent>::const_iterator;
     using EventOrder      = typename Decisions::EventOrder;
     using CircleFormation = typename Decisions::CircleFormation;
-    using BoundaryOrder   = typename Decisions::BoundaryOrder;
+    using IsBoundaryBelow = typename Decisions::IsBoundaryBelow;
 
-    using NodeLine     = std::map<ArcBoundary, BoundaryData, BoundaryOrder>;
-    using NodeIterator = typename NodeLine::iterator;
+    struct Node
+    {
+        ArcBoundary  key;
+        BoundaryData value;
+    };
+
+    using NodeLine     = BeachLine<Node>;
+    using NodeIterator = NodeLine::Iterator;
 
     /**
      * @brief An event with its place in the beach line.
@@ -201,6 +207,7 @@ private:
     EndpointQueue   pending_endpoints_;
     CircleQueue     circle_events_;
     NodeLine        beach_line_;
+    IsBoundaryBelow is_boundary_below_;
     CircleFormation form_circle_;
     std::size_t     index_;
 };

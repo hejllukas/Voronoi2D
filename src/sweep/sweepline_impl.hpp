@@ -26,7 +26,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 
 namespace voronoi2d::detail {
 
@@ -164,7 +163,7 @@ void Sweepline<Decisions>::init_beach_line_collinear_sites(SweepDiagram &output)
 
         SweepEdge *edge = output.insert_edge(*first, *second).edge1;
 
-        beach_line_.insert(beach_line_.end(), {new_node, BoundaryData(edge)});
+        beach_line_.insert(beach_line_.end(), Node{new_node, BoundaryData(edge)});
 
         ++first;
         ++second;
@@ -203,7 +202,8 @@ void Sweepline<Decisions>::process_site_event(SweepDiagram &output)
 
     // Find the node in the binary search tree with left arc
     // lying above the new site point.
-    NodeIterator right_node = beach_line_.lower_bound(ArcBoundary(site_event, site_event));
+    NodeIterator right_node =
+        beach_line_.find_first_above([&](const Node &node) { return is_boundary_below_(node.key, site_event); });
 
     for (; site_event_iterator_ != last; ++site_event_iterator_) {
         site_event             = *site_event_iterator_;
@@ -217,16 +217,16 @@ void Sweepline<Decisions>::process_site_event(SweepDiagram &output)
             // Move the iterator to the last node.
             --left_node;
 
-            const SiteEvent &site_arc = left_node->first.right_site();
+            const SiteEvent &site_arc = left_node->key.right_site();
             right_node                = insert_new_arc(site_arc, site_arc, site_event, right_node, output);
 
             // Add a candidate circle to the circle event queue.
             // There could be only one new circle event formed by
             // a new bisector and the one on the left.
-            activate_circle_event(left_node->first.left_site(), left_node->first.right_site(), site_event, right_node);
+            activate_circle_event(left_node->key.left_site(), left_node->key.right_site(), site_event, right_node);
         } else if (right_node == beach_line_.begin()) {
             // The above arc corresponds to the first site of the first node.
-            const SiteEvent &site_arc = right_node->first.left_site();
+            const SiteEvent &site_arc = right_node->key.left_site();
             left_node                 = insert_new_arc(site_arc, site_arc, site_event, right_node, output);
 
             // If the site event is a segment, update its direction.
@@ -237,19 +237,18 @@ void Sweepline<Decisions>::process_site_event(SweepDiagram &output)
             // Add a candidate circle to the circle event queue.
             // There could be only one new circle event formed by
             // a new bisector and the one on the right.
-            activate_circle_event(site_event, right_node->first.left_site(), right_node->first.right_site(),
-                                  right_node);
+            activate_circle_event(site_event, right_node->key.left_site(), right_node->key.right_site(), right_node);
             right_node = left_node;
         } else {
             // The above arc corresponds neither to the first,
             // nor to the last site in the beach line.
-            const SiteEvent &site_arc2 = right_node->first.left_site();
-            const SiteEvent &site3     = right_node->first.right_site();
+            const SiteEvent &site_arc2 = right_node->key.left_site();
+            const SiteEvent &site3     = right_node->key.right_site();
 
-            deactivate_circle_event(&right_node->second);
+            deactivate_circle_event(&right_node->value);
             --left_node;
-            const SiteEvent &site_arc1 = left_node->first.right_site();
-            const SiteEvent &site1     = left_node->first.left_site();
+            const SiteEvent &site_arc1 = left_node->key.right_site();
+            const SiteEvent &site1     = left_node->key.left_site();
 
             NodeIterator new_node = insert_new_arc(site_arc1, site_arc2, site_event, right_node, output);
 
@@ -278,21 +277,20 @@ void Sweepline<Decisions>::process_circle_event(SweepDiagram &output)
     NodeIterator        left_node    = event.node;
     NodeIterator        right_node   = left_node;
 
-    SiteEvent  site3     = left_node->first.right_site();
-    SweepEdge *bisector2 = left_node->second.edge();
+    SiteEvent  site3     = left_node->key.right_site();
+    SweepEdge *bisector2 = left_node->value.edge();
     --left_node;
-    SweepEdge *bisector1 = left_node->second.edge();
-    SiteEvent  site1     = left_node->first.left_site();
+    SweepEdge *bisector1 = left_node->value.edge();
+    SiteEvent  site1     = left_node->key.left_site();
 
     if (!site1.is_segment() && site3.is_segment() && site3.to() == site1.from()) {
         site3.reverse();
     }
 
-    // Change the (A, B) bisector node to the (A, C) bisector node. The order of the map depends only on the other
-    // nodes, so it stays right.
-    const_cast<ArcBoundary &>(left_node->first).right_site(site3);
+    // Change the (A, B) bisector node to the (A, C) bisector node.
+    left_node->key.right_site(site3);
 
-    left_node->second.edge(output.insert_edge(site1, site3, circle_event, bisector1, bisector2).edge1);
+    left_node->value.edge(output.insert_edge(site1, site3, circle_event, bisector1, bisector2).edge1);
 
     beach_line_.erase(right_node);
     right_node = left_node;
@@ -302,9 +300,9 @@ void Sweepline<Decisions>::process_circle_event(SweepDiagram &output)
     // Check new triplets formed by the neighboring arcs
     // to the left for potential circle events.
     if (left_node != beach_line_.begin()) {
-        deactivate_circle_event(&left_node->second);
+        deactivate_circle_event(&left_node->value);
         --left_node;
-        const SiteEvent &left_site = left_node->first.left_site();
+        const SiteEvent &left_site = left_node->key.left_site();
         activate_circle_event(left_site, site1, site3, right_node);
     }
 
@@ -312,8 +310,8 @@ void Sweepline<Decisions>::process_circle_event(SweepDiagram &output)
     // to the right for potential circle events.
     ++right_node;
     if (right_node != beach_line_.end()) {
-        deactivate_circle_event(&right_node->second);
-        const SiteEvent &right_site = right_node->first.right_site();
+        deactivate_circle_event(&right_node->value);
+        const SiteEvent &right_site = right_node->key.right_site();
         activate_circle_event(site1, site3, right_site, right_node);
     }
 }
@@ -335,7 +333,7 @@ typename Sweepline<Decisions>::NodeIterator Sweepline<Decisions>::insert_new_arc
     }
 
     const SweepDiagram::NewEdges edges = output.insert_edge(site_arc2, site_event);
-    position                           = beach_line_.insert(position, {new_right_node, BoundaryData(edges.edge2)});
+    position                           = beach_line_.insert(position, Node{new_right_node, BoundaryData(edges.edge2)});
 
     if (site_event.is_segment()) {
         // Update the beach line with temporary bisector, that will
@@ -343,12 +341,12 @@ typename Sweepline<Decisions>::NodeIterator Sweepline<Decisions>::insert_new_arc
         // second endpoint of the segment site.
         ArcBoundary new_node(site_event, site_event);
         new_node.right_site().reverse();
-        position = beach_line_.insert(position, {new_node, BoundaryData(nullptr)});
+        position = beach_line_.insert(position, Node{new_node, BoundaryData(nullptr)});
 
         pending_endpoints_.push({site_event.to(), position});
     }
 
-    position = beach_line_.insert(position, {new_left_node, BoundaryData(edges.edge1)});
+    position = beach_line_.insert(position, Node{new_left_node, BoundaryData(edges.edge1)});
 
     return position;
 }
@@ -362,7 +360,7 @@ void Sweepline<Decisions>::activate_circle_event(const SiteEvent &site1,
     CircleEvent circle;
     if (form_circle_(directed_site(site1), directed_site(site2), directed_site(site3), circle)) {
         QueuedCircle &event = circle_events_.push({circle, bisector_node});
-        bisector_node->second.circle_event(&event.circle);
+        bisector_node->value.circle_event(&event.circle);
     }
 }
 

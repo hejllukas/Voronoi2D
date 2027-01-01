@@ -11,6 +11,7 @@
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
 #include "numeric/cross_product.hpp"
+#include "sweep/arc_boundary.hpp"
 #include "voronoi2d/geometry.hpp"
 
 #include <cstdint>
@@ -215,6 +216,28 @@ std::optional<bool> HitsRightArc::decide_quickly(const SiteEvent &left_site,
     }
 
     return std::nullopt;
+}
+
+bool IsBoundaryBelow::operator()(const ArcBoundary &node, const SiteEvent &new_site) const
+{
+    const SiteEvent &left_site     = node.left_site();
+    const SiteEvent &right_site    = node.right_site();
+    const bool       is_left_newer = left_site.sorted_index() > right_site.sorted_index();
+    const SiteEvent &newer_site    = is_left_newer ? left_site : right_site;
+    const Point     &new_point     = new_site.from();
+    const bool       is_reversed   = newer_site.is_reversed();
+    const Point     &start         = is_reversed ? newer_site.to() : newer_site.from();
+    if (start.x < new_point.x) {
+        return hits_right_arc_(left_site, right_site, new_point);
+    }
+
+    // The newer site is on the sweepline too, so its arc has no height yet,
+    // only a vertical segment has. The new site is in the same place only if
+    // it is a segment that starts there, and then it belongs into the arc, or
+    // if it is the upper end of the vertical segment.
+    const std::int32_t y =
+        is_left_newer && newer_site.is_segment() && is_vertical(newer_site) ? newer_site.from().y : start.y;
+    return y != new_point.y ? y < new_point.y : !newer_site.is_segment() && !is_left_newer;
 }
 
 } // namespace voronoi2d::detail
