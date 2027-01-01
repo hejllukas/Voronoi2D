@@ -170,6 +170,19 @@ if (const std::optional<voronoi2d::Conflict> conflict = voronoi2d::find_conflict
 - **Invalid input is found by the algorithm of Shamos and Hoey.** `find_conflict` runs a sweep of its own. Before two
   segments cross, they have to be neighbors on its sweep line, so it compares only neighbors.
 
+## Speed
+
+Median times for 100 000 points or segments on one thread of a Ryzen 9 5900X, with GCC 13, Boost 1.83 and CGAL 5.6:
+
+| Input | Voronoi2D | Boost.Polygon | CGAL |
+|---|---:|---:|---:|
+| closed outlines | **544 ms** | 1727 ms | 1210 ms |
+| random short segments | **856 ms** | 938 ms | 1290 ms |
+| random points | 194 ms | 109 ms | **43 ms** |
+
+Voronoi2D is made for segments. If you only have points, other libraries are faster. More sizes and what exactly was
+measured are in [benchmark](benchmark/README.md).
+
 ## Where it comes from
 
 Voronoi2D is an independent project. It has no connection with Boost or with the authors of its libraries.

@@ -8,7 +8,7 @@ Before you start:
 - Voronoi2D needs C++20 and it is a compiled library, not only headers. The [README](../README.md#installation) shows how
   to add it with CMake.
 - **The license is different.** Boost has a permissive one, Voronoi2D has the GNU AGPL, version 3 or later.
-- For points without segments Boost.Polygon is faster.
+- For points without segments Boost.Polygon is faster, see [Speed](../README.md#speed).
 - Both libraries can be in one program, so you can move one part at a time.
 
 ## An example
