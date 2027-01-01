@@ -170,6 +170,14 @@ TEST(Diagram, PointAboveASegmentHasAParabola)
     EXPECT_TRUE((*parabola).is_finite());
 }
 
+// The line of the segment touches the circle around (6, 5) too, but behind the end of the segment.
+TEST(Diagram, VertexIsNearTheSegmentAndNotOnlyItsLine)
+{
+    const Diagram diagram = build(std::vector<Point>{{2, 2}, {3, 1}}, std::vector<Segment>{{{-6, 0}, {5, 0}}});
+    EXPECT_EQ(std::ranges::count(diagram.vertices(), Vertex{6.5, 5.5}), 1);
+    EXPECT_EQ(std::ranges::count(diagram.vertices(), Vertex{6, 5}), 0);
+}
+
 TEST(Diagram, HalfEdgesOfLShapeAreLinked)
 {
     const Diagram diagram = build(l_shape);

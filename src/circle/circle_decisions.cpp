@@ -10,9 +10,11 @@
 #include "geometry/turn.hpp"
 #include "numeric/cross_product.hpp"
 #include "numeric/double_double.hpp"
+#include "voronoi2d/geometry.hpp"
 
 #include <cmath>
 #include <cstdint>
+#include <memory>
 
 namespace voronoi2d::detail {
 
@@ -51,6 +53,43 @@ ExactTouch::ExactTouch(double center_x, double center_y, const SiteEvent &site) 
     x        = static_cast<std::int64_t>(way) / square * normal_x;
     y        = static_cast<std::int64_t>(way) / square * normal_y;
 }
+
+class CirclePredicate::LazyExactCircle
+{
+public:
+    explicit LazyExactCircle(const CircleEvent &circle) : circle_(circle) {}
+
+    const CircleEvent &rounded() const
+    {
+        return circle_;
+    }
+
+    /**
+     * @brief Returns the sign of (2 * center - origin) * (x, y).
+     */
+    int sign(std::int64_t x, std::int64_t y, std::int64_t origin_x, std::int64_t origin_y)
+    {
+        if (!exact_) {
+            exact_ = std::make_unique<ExactData>(circle_);
+        }
+
+        return exact_->circle.sign(2 * x, 2 * y, 0,
+                                   OneCircleNumbers::Number(1, -(OneCircleInteger(origin_x) * OneCircleInteger(x) +
+                                                                 OneCircleInteger(origin_y) * OneCircleInteger(y))));
+    }
+
+private:
+    struct ExactData
+    {
+        explicit ExactData(const CircleEvent &circle) : circle(numbers, circle) {}
+
+        OneCircleNumbers              numbers;
+        ExactCircle<OneCircleNumbers> circle;
+    };
+
+    const CircleEvent         &circle_;
+    std::unique_ptr<ExactData> exact_;
+};
 
 bool CirclePredicate::exists(const SiteEvent &site1, const SiteEvent &site2, const SiteEvent &site3)
 {
@@ -152,6 +191,39 @@ void CirclePredicate::round_exactly(CircleEvent &circle)
     ExactCircle<OneCircleNumbers>(numbers, circle).round(circle);
 }
 
+bool CirclePredicate::is_event(const CircleEvent &circle) const
+{
+    LazyExactCircle  exact(circle);
+    const SiteEvent &site1 = circle.site(0);
+    const SiteEvent &site2 = circle.site(1);
+    const SiteEvent &site3 = circle.site(2);
+    if (!site1.is_segment() && !site2.is_segment() && !site3.is_segment()) {
+        return is_ordered(exact, site1, site2, site3);
+    }
+
+    // The circle is a single point in the common endpoint of two segments.
+    // Either the arc of the endpoint has no space between them, or the space
+    // between the segments ends there.
+    const int corner = corner_index(circle);
+    if (corner == 1) {
+        return site1.to() == site3.from() && turn_of(site1.from(), site2.from(), site3.to()) == TurnType::Right;
+    }
+
+    if (corner >= 0) {
+        const SiteEvent &segment1 = corner == 0 ? site2 : site1;
+        const SiteEvent &segment2 = corner == 0 ? site3 : site2;
+        return segment1.from() == segment2.to();
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        if (circle.site(i).is_segment() && !touches(exact, circle.site(i))) {
+            return false;
+        }
+    }
+
+    return is_ordered(exact, site1, site2, site3);
+}
+
 int CirclePredicate::corner_index(const CircleEvent &circle)
 {
     for (int i = 0; i < 3; ++i) {
@@ -162,6 +234,149 @@ int CirclePredicate::corner_index(const CircleEvent &circle)
     }
 
     return -1;
+}
+
+bool CirclePredicate::touches(LazyExactCircle &exact, const SiteEvent &site) const
+{
+    const CircleEvent &circle = exact.rounded();
+    const Direction    way    = site.to() - site.from();
+    // The circle has to be on the right side of the segment.
+    if (sign_along(exact, way.y, -way.x, sum(site.from().x, site.from().x), sum(site.from().y, site.from().y)) <= 0) {
+        return false;
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        const SiteEvent &other = circle.site(i);
+        if (!other.is_segment() && (other.from() == site.from() || other.from() == site.to())) {
+            return true;
+        }
+    }
+
+    return sign_from(exact, site.from(), site) >= 0 && sign_from(exact, site.to(), site) <= 0;
+}
+
+int CirclePredicate::part_of_circle(LazyExactCircle &exact, const SiteEvent &site) const
+{
+    const CircleEvent &circle = exact.rounded();
+    if (site.is_segment()) {
+        if (is_vertical(site)) {
+            return site.is_reversed() ? 0 : 2;
+        }
+
+        return site.is_reversed() ? 1 : 3;
+    }
+
+    // The circle touches a segment in the same place as its endpoint.
+    for (int i = 0; i < 3; ++i) {
+        if (ends_in(circle.site(i), site)) {
+            return part_of_circle(exact, circle.site(i));
+        }
+    }
+
+    const double way = circle.y() - static_cast<double>(site.from().y);
+    if (circle.is_accurate() && std::fabs(way) > 2 * CircleCheck::expected_error(circle)) {
+        return is_neg(way) ? 3 : 1;
+    }
+
+    const std::int64_t x      = sum(site.from().x, site.from().x);
+    const std::int64_t y      = sum(site.from().y, site.from().y);
+    const int          sign_y = sign_along(exact, 0, 1, x, y);
+    if (sign_y) {
+        return 2 - sign_y;
+    }
+
+    return sign_along(exact, 1, 0, x, y) > 0 ? 2 : 0;
+}
+
+bool CirclePredicate::is_ordered(LazyExactCircle &exact,
+                                 const SiteEvent &site1,
+                                 const SiteEvent &site2,
+                                 const SiteEvent &site3) const
+{
+    // A segment and its endpoint touch the circle in the same place, so there
+    // is nothing between them.
+    if (ends_in(site1, site3) || ends_in(site3, site1)) {
+        return false;
+    }
+
+    const int part1 = part_of_circle(exact, site1);
+    const int part2 = part_of_circle(exact, site2);
+    const int part3 = part_of_circle(exact, site3);
+    // For the last point, the right point is the end of the way.
+    const int last_part = part3 || site3.is_segment() ? part3 : 4;
+    return is_ordered(exact, site1, part1, site2, part2) && is_ordered(exact, site2, part2, site3, last_part);
+}
+
+bool CirclePredicate::is_ordered(
+    LazyExactCircle &exact, const SiteEvent &site1, int part1, const SiteEvent &site2, int part2) const
+{
+    if (part1 != part2) {
+        return part1 < part2;
+    }
+
+    // A segment and its endpoint touch the circle in the same place. The
+    // first endpoint is before the segment and the second one is after it.
+    if (ends_in(site1, site2)) {
+        return site1.to() == site2.from();
+    }
+
+    if (ends_in(site2, site1)) {
+        return site2.from() == site1.from();
+    }
+
+    if (part1 != 1 && part1 != 3) {
+        return true;
+    }
+
+    if (site1.is_segment() && site2.is_segment()) {
+        return turn_of(site1.to() - site1.from(), site2.to() - site2.from()) != TurnType::Left;
+    }
+
+    if (site2.is_segment()) {
+        return sign_from(exact, site1.from(), site2) >= 0;
+    }
+
+    if (site1.is_segment()) {
+        return sign_from(exact, site2.from(), site1) <= 0;
+    }
+
+    // The center has to be on the right side of the way between the points.
+    const Direction way = site2.from() - site1.from();
+    return sign_along(exact, way.y, -way.x, sum(site1.from().x, site1.from().x), sum(site1.from().y, site1.from().y)) >=
+           0;
+}
+
+int CirclePredicate::sign_from(LazyExactCircle &exact, const Point &point, const SiteEvent &site) const
+{
+    const Direction way = site.to() - site.from();
+    return sign_along(exact, way.x, way.y, sum(point.x, point.x), sum(point.y, point.y));
+}
+
+int CirclePredicate::sign_along(
+    LazyExactCircle &exact, std::int64_t x, std::int64_t y, std::int64_t origin_x, std::int64_t origin_y) const
+{
+    const CircleEvent &circle = exact.rounded();
+    const double       x1     = 2.0 * circle.x() * static_cast<double>(x);
+    const double       x2     = static_cast<double>(origin_x) * static_cast<double>(x);
+    const double       y1     = 2.0 * circle.y() * static_cast<double>(y);
+    const double       y2     = static_cast<double>(origin_y) * static_cast<double>(y);
+    const double       value  = (x1 - x2) + (y1 - y2);
+    const double       error  = 2.0 * CircleCheck::expected_error(circle) *
+                                (std::fabs(static_cast<double>(x)) + std::fabs(static_cast<double>(y)));
+    if (circle.is_accurate() &&
+        is_certain(value, std::fabs(x1) + std::fabs(x2) + std::fabs(y1) + std::fabs(y2), error)) {
+        return is_neg(value) ? -1 : 1;
+    }
+
+    if (circle.has_exact_center()) {
+        const double way_x = circle.x() * exact_scale - static_cast<double>(origin_x) * (exact_scale / 2);
+        const double way_y = circle.y() * exact_scale - static_cast<double>(origin_y) * (exact_scale / 2);
+        if (is_short(way_x) && is_short(way_y)) {
+            return sign_of_way(way_x, way_y, x, y);
+        }
+    }
+
+    return exact.sign(x, y, origin_x, origin_y);
 }
 
 } // namespace voronoi2d::detail

@@ -5,7 +5,10 @@
 
 #include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
+#include "geometry/turn.hpp"
+#include "voronoi2d/geometry.hpp"
 
+#include <cmath>
 #include <cstdint>
 
 namespace voronoi2d::detail {
@@ -35,7 +38,9 @@ struct ExactTouch
 };
 
 /**
- * @brief Exact questions about circles.
+ * @brief Decides about circles and bisectors.
+ *
+ * The answers are exact.
  */
 class CirclePredicate
 {
@@ -57,6 +62,14 @@ public:
     static void round_exactly(CircleEvent &circle);
 
     /**
+     * @brief Returns true if the arcs of the three sites really end in the circle.
+     *
+     * The circle may be one that touches the lines of the segments and not the segments. Its sites are clockwise, but
+     * the first one does not have to be the first one from the sweepline.
+     */
+    [[nodiscard]] bool is_event(const CircleEvent &circle) const;
+
+    /**
      * @brief Returns the index of the site that is a common endpoint of the other two sites, or minus one.
      */
     static int corner_index(const CircleEvent &circle);
@@ -65,6 +78,80 @@ public:
     {
         return segment.is_segment() && !point.is_segment() &&
                (segment.from() == point.from() || segment.to() == point.from());
+    }
+
+private:
+    /// A circle that is calculated exactly when a question needs it for the first time. More questions about the same
+    /// circle follow each other.
+    class LazyExactCircle;
+
+    static std::int64_t sum(std::int32_t a, std::int32_t b)
+    {
+        return static_cast<std::int64_t>(a) + static_cast<std::int64_t>(b);
+    }
+
+    /**
+     * @brief Returns true if the circle touches the segment and not only its line.
+     */
+    bool touches(LazyExactCircle &exact, const SiteEvent &site) const;
+
+    /**
+     * @brief Returns the part of the circle where it touches the site.
+     *
+     * The numbers go clockwise. Zero is the right point, 1 the lower half, 2 the left point and 3 the upper half.
+     */
+    int part_of_circle(LazyExactCircle &exact, const SiteEvent &site) const;
+
+    /**
+     * @brief Returns true if the circle touches the sites in the order of their arcs, clockwise from its right point.
+     */
+    bool is_ordered(LazyExactCircle &exact,
+                    const SiteEvent &site1,
+                    const SiteEvent &site2,
+                    const SiteEvent &site3) const;
+
+    /**
+     * @brief Returns true if the circle touches the first site before the second one on the clockwise way from its
+     * right point.
+     */
+    bool is_ordered(LazyExactCircle &exact, const SiteEvent &site1, int part1, const SiteEvent &site2, int part2) const;
+
+    /**
+     * @brief Returns the sign of the way from the point to the center along the direction of the segment.
+     */
+    int sign_from(LazyExactCircle &exact, const Point &point, const SiteEvent &site) const;
+
+    /**
+     * @brief Returns the sign of (2 * center - origin) * (x, y).
+     */
+    int sign_along(
+        LazyExactCircle &exact, std::int64_t x, std::int64_t y, std::int64_t origin_x, std::int64_t origin_y) const;
+
+    /**
+     * @brief Returns true if the coordinate difference is below 2^32.
+     */
+    static bool is_short(double way)
+    {
+        return std::fabs(way) < 0x1p32;
+    }
+
+    /**
+     * @brief Returns the sign of way_x * x + way_y * y.
+     */
+    static int sign_of_way(double way_x, double way_y, std::int64_t x, std::int64_t y)
+    {
+        return static_cast<int>(
+            turn_of(Direction{static_cast<std::int64_t>(way_x), static_cast<std::int64_t>(way_y)}, Direction{-y, x}));
+    }
+
+    /**
+     * @brief Returns true if the error can't change the sign of the value.
+     *
+     * The error comes from the coordinates of the circle, the size is the sum of all absolute terms.
+     */
+    static bool is_certain(double value, double size, double error)
+    {
+        return std::fabs(value) > 1.01 * error + 0x1p-50 * size;
     }
 };
 

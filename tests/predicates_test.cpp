@@ -300,9 +300,13 @@ TEST(Predicates, CirclesOfThreeSites)
     expect_circle(site({-4, 0, -4, 20}, 0), site({-2, 10}, 1), site({4, 10}, 2), 1.0, 6.0, 6.0);
     expect_circle(site({4, 10}, 2), site({-2, 10}, 1), site({-4, 0, -4, 20}, 0), 1.0, 14.0, 6.0);
     expect_circle(site({6, 2}, 3), reversed({1, 0, 7, 0}, 2), site({-2, 4, 10, 4}, 0), 4.0, 2.0, 6.0);
+    expect_no_circle(site({1, 0}, 1), site({-2, 4, 10, 4}, 0), reversed({1, 0, 7, 0}, 2));
     expect_circle(reversed({1, 0, 7, 0}, 2), site({1, 0}, 1), site({-2, 4, 10, 4}, 0), 1.0, 2.0, 3.0);
+    expect_no_circle(site({1, 1}, 2), site({-1, 0, 8, 12}, 0), reversed({-1, 2, 8, -10}, 1));
     expect_circle(reversed({-1, 2, 8, -10}, 1), site({1, 1}, 2), site({-1, 0, 8, 12}, 0), 6.0, 1.0, 11.0);
+    expect_no_circle(site({1, 0}, 1), site({-6, 4, 0, 12}, 0), reversed({1, 0, 6, 0}, 2));
     expect_circle(reversed({1, 0, 6, 0}, 2), site({1, 0}, 1), site({-6, 4, 0, 12}, 0), 1.0, 5.0, 6.0);
+    expect_no_circle(site({1, 0}, 1), site({0, 12, 8, 6}, 0), reversed({1, 0, 5, 0}, 2));
     expect_circle(reversed({1, 0, 5, 0}, 2), site({1, 0}, 1), site({0, 12, 8, 6}, 0), 1.0, 5.0, 6.0);
     expect_circle(reversed({0, 0, 4, 0}, 1), site({0, 0, 0, 4}, 0), site({0, 4, 4, 4}, 2), 2.0, 2.0, 4.0);
     expect_circle(reversed({1, 0, 41, 30}, 1), site({-39, 30, 1, 60}, 0), site({1, 60, 41, 30}, 2), 1.0, 30.0, 25.0);
