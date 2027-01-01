@@ -1,0 +1,25 @@
+# Build folders
+/build*/
+/cmake-build-*/
+/out/
+/install/
+
+# Personal CMake settings
+/CMakeUserPresets.json
+
+# Editors
+/.idea/
+/.vs/
+/.vscode/
+*.swp
+*~
+
+# Claude Code
+/CLAUDE.md
+/.claude/
+
+# Tools and systems
+/compile_commands.json
+/.cache/
+.DS_Store
+Thumbs.db

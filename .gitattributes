@@ -1,0 +1,2 @@
+# Text files always use LF, also on Windows.
+* text=auto eol=lf
