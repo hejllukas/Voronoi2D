@@ -27,6 +27,19 @@ struct Segment
 };
 
 /**
+ * @brief Voronoi vertex, a place equidistant from three or more sites.
+ *
+ * The coordinates are rounded, so two different vertices may have the same ones. Compare the ids to tell them apart.
+ */
+struct Vertex
+{
+    double x = 0.;
+    double y = 0.;
+
+    bool operator==(const Vertex &) const = default;
+};
+
+/**
  * @brief Which part of the input a cell belongs to.
  */
 enum class SiteType : std::uint8_t {
@@ -34,6 +47,21 @@ enum class SiteType : std::uint8_t {
     Segment,      ///< Interior of a segment, without its endpoints.
     SegmentStart, ///< Start of a segment.
     SegmentEnd    ///< End of a segment.
+};
+
+/**
+ * @brief Owner of a cell.
+ *
+ * When several inputs share a place, it belongs to the input point with the lowest index. If there is no input point,
+ * it belongs to the segment with the lowest index.
+ */
+struct Site
+{
+    SiteType type = SiteType::InputPoint;
+    /// Index into the input points for SiteType::InputPoint, otherwise into the input segments.
+    std::uint32_t input_index = 0;
+
+    bool operator==(const Site &) const = default;
 };
 
 } // namespace voronoi2d

@@ -11,34 +11,32 @@
  */
 
 #include "small_inputs.hpp"
+#include "voronoi2d/voronoi2d.hpp"
 
 #include <gtest/gtest.h>
 
-#include <utility>
 #include <vector>
 
-using voronoi2d_test::build;
-using voronoi2d_test::Diagram;
-using voronoi2d_test::Point;
+using voronoi2d::build;
+using voronoi2d::Diagram;
+using voronoi2d::Point;
+using voronoi2d::Vertex;
 
 TEST(SmallInputs, HaveTheRightSize)
 {
     for (const voronoi2d_test::SmallInput &small : voronoi2d_test::small_inputs()) {
-        Diagram diagram;
-        build(small.points, small.segments, diagram);
-        EXPECT_EQ(voronoi2d_test::size_of(diagram), small.size);
+        EXPECT_EQ(voronoi2d_test::size_of(build(small.points, small.segments)), small.size);
     }
 }
 
 TEST(SmallInputs, CoordinatesAreExact)
 {
     const auto only_vertex = [](const std::vector<Point> &points) {
-        Diagram diagram;
-        build(points, {}, diagram);
-        return std::pair(diagram.vertices().front().x(), diagram.vertices().front().y());
+        const Diagram diagram = build(points);
+        return diagram.vertices().front();
     };
 
-    EXPECT_EQ(only_vertex({{0, 0}, {0, 4}, {2, 1}}), (std::pair{0.25, 2.}));
-    EXPECT_EQ(only_vertex({{0, 1}, {2, 0}, {2, 4}}), (std::pair{1.75, 2.}));
-    EXPECT_EQ(only_vertex({{0, 0}, {0, 1}, {1, 0}, {1, 1}}), (std::pair{0.5, 0.5}));
+    EXPECT_EQ(only_vertex({{0, 0}, {0, 4}, {2, 1}}), (Vertex{0.25, 2.}));
+    EXPECT_EQ(only_vertex({{0, 1}, {2, 0}, {2, 4}}), (Vertex{1.75, 2.}));
+    EXPECT_EQ(only_vertex({{0, 0}, {0, 1}, {1, 0}, {1, 1}}), (Vertex{0.5, 0.5}));
 }

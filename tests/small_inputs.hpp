@@ -12,32 +12,12 @@
  * @brief Small inputs and the sizes of their diagrams.
  */
 
-#include "sweep/sweep_diagram.hpp"
-#include "sweep/sweepline.hpp"
-#include "voronoi2d/geometry.hpp"
+#include "voronoi2d/voronoi2d.hpp"
 
 #include <cstddef>
 #include <vector>
 
 namespace voronoi2d_test {
-
-using voronoi2d::Point;
-using voronoi2d::Segment;
-using Diagram = voronoi2d::detail::SweepDiagram;
-
-inline void build(const std::vector<Point> &points, const std::vector<Segment> &segments, Diagram &diagram)
-{
-    voronoi2d::detail::Sweepline<> sweepline;
-    for (const Point &point : points) {
-        sweepline.insert_point(point.x, point.y);
-    }
-
-    for (const Segment &segment : segments) {
-        sweepline.insert_segment(segment.start.x, segment.start.y, segment.end.x, segment.end.y);
-    }
-
-    sweepline.construct(diagram);
-}
 
 /**
  * @brief Numbers of the parts of a diagram. The half-edges are counted.
@@ -51,16 +31,16 @@ struct Size
     bool operator==(const Size &) const = default;
 };
 
-inline Size size_of(const Diagram &diagram)
+inline Size size_of(const voronoi2d::Diagram &diagram)
 {
     return {diagram.cells().size(), diagram.vertices().size(), diagram.edges().size()};
 }
 
 struct SmallInput
 {
-    std::vector<Point>   points;
-    std::vector<Segment> segments;
-    Size                 size;
+    std::vector<voronoi2d::Point>   points;
+    std::vector<voronoi2d::Segment> segments;
+    Size                            size;
 };
 
 inline std::vector<SmallInput> small_inputs()
@@ -77,7 +57,9 @@ inline std::vector<SmallInput> small_inputs()
             {{{-2, -2}, {-2, 4}, {-2, 10}}, {{{0, 0}, {0, 8}}}, {6, 4, 18}},
             {{{-1, 1}}, {{{1, 0}, {1, 2}}}, {4, 2, 10}},
             {{}, {{{0, 0}, {4, 0}}, {{4, 0}, {0, 4}}, {{0, 4}, {4, 4}}}, {7, 6, 24}},
-            {{}, {{{0, 0}, {4, 0}}, {{4, 0}, {4, 4}}, {{4, 4}, {0, 4}}, {{0, 4}, {0, 0}}}, {8, 5, 24}}};
+            {{}, {{{0, 0}, {4, 0}}, {{4, 0}, {4, 4}}, {{4, 4}, {0, 4}}, {{0, 4}, {0, 0}}}, {8, 5, 24}},
+            // The straight corner in (2, 0) adds one vertex and one edge.
+            {{}, {{{0, 0}, {2, 0}}, {{2, 0}, {4, 0}}}, {5, 1, 10}}};
 }
 
 } // namespace voronoi2d_test

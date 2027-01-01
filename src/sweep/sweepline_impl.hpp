@@ -95,7 +95,8 @@ void Sweepline<Decisions>::construct(SweepDiagram &output)
 template<typename Decisions>
 void Sweepline<Decisions>::init_sites_queue()
 {
-    std::sort(site_events_.begin(), site_events_.end(), EventOrder());
+    // It is stable, so that equal sites stay in the order in which they were inserted.
+    std::stable_sort(site_events_.begin(), site_events_.end(), EventOrder());
 
     site_events_.erase(std::unique(site_events_.begin(), site_events_.end()), site_events_.end());
 

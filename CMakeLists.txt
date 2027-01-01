@@ -2,8 +2,11 @@ cmake_minimum_required(VERSION 3.21)
 project(voronoi2d VERSION 0.1.0 LANGUAGES CXX)
 
 option(VORONOI2D_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+option(VORONOI2D_INSTALL "Install the library" ${PROJECT_IS_TOP_LEVEL})
 
 add_library(voronoi2d STATIC
+    src/build.cpp
+    src/diagram_builder.cpp
     src/sweep/sweep_diagram.cpp
     src/sweep/sweepline.cpp)
 add_library(voronoi2d::voronoi2d ALIAS voronoi2d)
@@ -19,6 +22,18 @@ elseif(MSVC)
   target_compile_options(voronoi2d PRIVATE /utf-8 /fp:precise)
 else()
   target_compile_options(voronoi2d PRIVATE -ffp-contract=off)
+endif()
+
+if(VORONOI2D_INSTALL)
+  include(CMakePackageConfigHelpers)
+  include(GNUInstallDirs)
+  set(package_dir ${CMAKE_INSTALL_LIBDIR}/cmake/voronoi2d)
+  write_basic_package_version_file(voronoi2d-config-version.cmake COMPATIBILITY SameMinorVersion)
+  install(TARGETS voronoi2d EXPORT voronoi2d INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(EXPORT voronoi2d NAMESPACE voronoi2d:: FILE voronoi2d-config.cmake DESTINATION ${package_dir})
+  install(FILES ${PROJECT_BINARY_DIR}/voronoi2d-config-version.cmake DESTINATION ${package_dir})
+  install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(FILES LICENSE LICENSE_1_0.txt THIRD_PARTY.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/voronoi2d)
 endif()
 
 if(VORONOI2D_BUILD_TESTS)
