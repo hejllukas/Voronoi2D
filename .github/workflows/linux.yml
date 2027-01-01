@@ -1,0 +1,59 @@
+name: Linux
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push cancels the run that has not finished yet.
+concurrency:
+  group: linux-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GCC
+            compiler: g++
+          - name: Clang and libc++
+            compiler: clang++
+            flags: -stdlib=libc++
+          # The only job with assertions.
+          - name: ASan and UBSan
+            compiler: clang++
+            flags: -fsanitize=address,undefined -fno-sanitize-recover=all
+            build_type: Debug
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libc++
+        if: contains(matrix.flags, 'libc++')
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libc++-18-dev libc++abi-18-dev
+      - name: Configure
+        env:
+          CXX: ${{ matrix.compiler }}
+          CXXFLAGS: -Wall -Wextra ${{ matrix.flags }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type || 'Release' }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 60 --parallel 4
+
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the format
+        run: |
+          pipx install clang-format==23.1.8
+          git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
