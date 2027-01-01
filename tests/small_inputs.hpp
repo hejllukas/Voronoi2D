@@ -14,39 +14,29 @@
 
 #include "sweep/sweep_diagram.hpp"
 #include "sweep/sweepline.hpp"
+#include "voronoi2d/geometry.hpp"
 
 #include <cstddef>
-#include <cstdint>
 #include <vector>
 
 namespace voronoi2d_test {
 
-using Diagram = voronoi2d::detail::voronoi_diagram<double>;
-
-struct Point
-{
-    std::int32_t x;
-    std::int32_t y;
-};
-
-struct Segment
-{
-    Point start;
-    Point end;
-};
+using voronoi2d::Point;
+using voronoi2d::Segment;
+using Diagram = voronoi2d::detail::SweepDiagram;
 
 inline void build(const std::vector<Point> &points, const std::vector<Segment> &segments, Diagram &diagram)
 {
-    voronoi2d::detail::default_voronoi_builder builder;
+    voronoi2d::detail::Sweepline<> sweepline;
     for (const Point &point : points) {
-        builder.insert_point(point.x, point.y);
+        sweepline.insert_point(point.x, point.y);
     }
 
     for (const Segment &segment : segments) {
-        builder.insert_segment(segment.start.x, segment.start.y, segment.end.x, segment.end.y);
+        sweepline.insert_segment(segment.start.x, segment.start.y, segment.end.x, segment.end.y);
     }
 
-    builder.construct(&diagram);
+    sweepline.construct(diagram);
 }
 
 /**

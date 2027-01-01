@@ -10,9 +10,11 @@
  * @brief Answers of the predicates that were calculated by hand.
  */
 
+#include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
-#include "numeric/big_integer.hpp"
 #include "predicates.hpp"
+#include "sweep/arc_boundary.hpp"
+#include "voronoi2d/geometry.hpp"
 
 #include <gtest/gtest.h>
 
@@ -25,18 +27,14 @@
 
 namespace {
 
-using Predicates  = voronoi2d::detail::voronoi_predicates<voronoi2d::detail::voronoi_ctype_traits<std::int32_t>>;
-using Orientation = Predicates::orientation_test;
-using Point       = voronoi2d::detail::point_2d<std::int32_t>;
-using Site        = voronoi2d::detail::site_event<std::int32_t>;
-using Circle      = voronoi2d::detail::circle_event<double>;
-using Border      = voronoi2d::detail::beach_line_node_key<Site>;
-using EventOrder  = Predicates::event_comparison_predicate<Site, Circle>;
-using Existence   = Predicates::circle_existence_predicate<Site>;
-template<typename Calculation>
-using CircleFormation = Predicates::circle_formation_predicate<Site, Circle, Existence, Calculation>;
-using RoundedCircle   = CircleFormation<Predicates::lazy_circle_formation_functor<Site, Circle>>;
-using ExactCircle     = CircleFormation<Predicates::mp_circle_formation_functor<Site, Circle>>;
+using voronoi2d::Point;
+using voronoi2d::detail::CircleFormation;
+using voronoi2d::detail::EventOrder;
+using voronoi2d::detail::turn_of;
+using voronoi2d::detail::TurnType;
+using Site   = voronoi2d::detail::SiteEvent;
+using Circle = voronoi2d::detail::CircleEvent;
+using Border = voronoi2d::detail::ArcBoundary;
 
 constexpr std::int32_t lowest  = std::numeric_limits<std::int32_t>::min();
 constexpr std::int32_t highest = std::numeric_limits<std::int32_t>::max();
@@ -55,7 +53,7 @@ Site site(Site result, std::size_t index)
  */
 Site reversed(Site result, std::size_t index)
 {
-    result.inverse();
+    result.reverse();
     return site(result, index);
 }
 
@@ -67,13 +65,13 @@ void expect_circles(
 {
     Circle circle;
     Circle exact_circle;
-    EXPECT_EQ(RoundedCircle()(first, second, third, circle), exists);
-    EXPECT_EQ(ExactCircle()(first, second, third, exact_circle), exists);
+    EXPECT_EQ(CircleFormation<>()(first, second, third, circle), exists);
+    EXPECT_EQ(CircleFormation<voronoi2d::detail::ExactCircle>()(first, second, third, exact_circle), exists);
     if (exists) {
         for (const Circle &result : {circle, exact_circle}) {
             EXPECT_DOUBLE_EQ(result.x(), x);
             EXPECT_DOUBLE_EQ(result.y(), y);
-            EXPECT_DOUBLE_EQ(result.lower_x(), right_edge);
+            EXPECT_DOUBLE_EQ(result.rightmost_x(), right_edge);
         }
     }
 }
@@ -94,8 +92,7 @@ void expect_no_circle(const Site &first, const Site &second, const Site &third)
 void expect_side(const Site &below, const Site &above, const std::vector<std::pair<Point, bool>> &places)
 {
     for (const auto &[place, is_above] : places) {
-        EXPECT_EQ(Predicates::distance_predicate<Site>()(below, above, place), is_above)
-            << place.x() << ' ' << place.y();
+        EXPECT_EQ(voronoi2d::detail::HitsRightArc()(below, above, place), is_above) << place.x << ' ' << place.y;
     }
 }
 
@@ -105,7 +102,8 @@ void expect_side(const Site &below, const Site &above, const std::vector<std::pa
 void expect_places(const Border &border, const std::vector<std::pair<Site, bool>> &sites)
 {
     for (const auto &[new_site, is_above] : sites) {
-        EXPECT_EQ(Predicates::node_comparison_predicate<Border>()(border, Border(new_site)), is_above) << new_site.y();
+        EXPECT_EQ(voronoi2d::detail::BoundaryOrder()(border, Border(new_site, new_site)), is_above)
+            << new_site.from().y;
     }
 }
 
@@ -115,16 +113,16 @@ TEST(Predicates, TurnAtTheEndsOfTheRange)
 {
     const Point first = {lowest, lowest};
     const Point last  = {highest, highest};
-    EXPECT_EQ(Orientation::eval(first, Point{0, 0}, last), Orientation::COLLINEAR);
-    EXPECT_EQ(Orientation::eval(first, last, Point{0, 0}), Orientation::COLLINEAR);
+    EXPECT_EQ(turn_of(first, Point{0, 0}, last), TurnType::Straight);
+    EXPECT_EQ(turn_of(first, last, Point{0, 0}), TurnType::Straight);
     // The second place is one unit from the line.
     for (const Point &place : {Point{lowest, highest}, Point{highest - 1, highest}}) {
-        EXPECT_EQ(Orientation::eval(first, place, last), Orientation::RIGHT);
-        EXPECT_EQ(Orientation::eval(place, last, first), Orientation::RIGHT);
-        EXPECT_EQ(Orientation::eval(last, first, place), Orientation::RIGHT);
-        EXPECT_EQ(Orientation::eval(first, last, place), Orientation::LEFT);
-        EXPECT_EQ(Orientation::eval(last, place, first), Orientation::LEFT);
-        EXPECT_EQ(Orientation::eval(place, first, last), Orientation::LEFT);
+        EXPECT_EQ(turn_of(first, place, last), TurnType::Right);
+        EXPECT_EQ(turn_of(place, last, first), TurnType::Right);
+        EXPECT_EQ(turn_of(last, first, place), TurnType::Right);
+        EXPECT_EQ(turn_of(first, last, place), TurnType::Left);
+        EXPECT_EQ(turn_of(last, place, first), TurnType::Left);
+        EXPECT_EQ(turn_of(place, first, last), TurnType::Left);
     }
 }
 

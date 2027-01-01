@@ -11,6 +11,8 @@
  */
 
 #include "numeric/big_integer.hpp"
+#include "numeric/ulp_comparison.hpp"
+#include "numeric/wide_exponent_double.hpp"
 
 #include <gtest/gtest.h>
 
@@ -23,10 +25,10 @@
 
 namespace {
 
-using UlpComparison = voronoi2d::detail::ulp_comparison<double>;
-using Number        = voronoi2d::detail::extended_exponent_fpt<double>;
+using voronoi2d::detail::UlpComparison;
+using Number = voronoi2d::detail::WideExponentDouble;
 template<std::size_t Chunks>
-using Integer = voronoi2d::detail::extended_int<Chunks>;
+using Integer = voronoi2d::detail::BigInteger<Chunks>;
 
 /**
  * @brief Checks all four operations. The numbers have to be exact in double.
@@ -35,11 +37,11 @@ void expect_same_as_double(double first, double second)
 {
     const Number a(first, 0);
     const Number b(second, 0);
-    EXPECT_EQ((a + b).d(), first + second);
-    EXPECT_EQ((a - b).d(), first - second);
-    EXPECT_EQ((a * b).d(), first * second);
+    EXPECT_EQ((a + b).to_double(), first + second);
+    EXPECT_EQ((a - b).to_double(), first - second);
+    EXPECT_EQ((a * b).to_double(), first * second);
     if (second != 0.) {
-        EXPECT_EQ((a / b).d(), first / second);
+        EXPECT_EQ((a / b).to_double(), first / second);
     }
 }
 
@@ -82,7 +84,7 @@ TEST(NumberWithExponent, RootAndSign)
         EXPECT_EQ(number.is_neg(), i < 0);
         EXPECT_EQ(number.is_zero(), i == 0);
         if (i >= 0) {
-            EXPECT_EQ((number * number).sqrt().d(), i);
+            EXPECT_EQ((number * number).sqrt().to_double(), i);
         }
     }
 }
@@ -90,7 +92,7 @@ TEST(NumberWithExponent, RootAndSign)
 TEST(LongInteger, KeepsItsSignInTheCount)
 {
     constexpr std::int64_t highest = std::numeric_limits<std::int64_t>::max();
-    EXPECT_EQ(Integer<1>(std::int32_t{0}).count(), 0);
+    EXPECT_EQ(Integer<1>(0).count(), 0);
     for (const int sign : {1, -1}) {
         const Integer<1> small(sign * 32);
         EXPECT_EQ(small.count(), sign);
@@ -126,8 +128,8 @@ TEST(LongInteger, CalculatesLikeInt64)
         const std::int64_t short_first  = first >> 31;
         const std::int64_t short_second = second >> 31;
         EXPECT_TRUE(Integer<2>(short_first) * Integer<2>(short_second) == Integer<2>(short_first * short_second));
-        EXPECT_EQ(Integer<2>(first >> 10).d(), static_cast<double>(first >> 10));
-        EXPECT_EQ(Integer<2>(short_first).d(), static_cast<double>(short_first));
+        EXPECT_EQ(Integer<2>(first >> 10).to_double(), static_cast<double>(first >> 10));
+        EXPECT_EQ(Integer<2>(short_first).to_double(), static_cast<double>(short_first));
     }
 }
 

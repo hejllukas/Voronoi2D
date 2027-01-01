@@ -11,12 +11,16 @@ These files contain code or test inputs from Boost.Polygon. All of them were mod
 | File | Original file |
 |---|---|
 | `src/numeric/big_integer.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
+| `src/numeric/ulp_comparison.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
+| `src/numeric/wide_exponent_double.hpp` | `include/boost/polygon/detail/voronoi_ctypes.hpp` |
 | `src/numeric/robust_fpt.hpp` | `include/boost/polygon/detail/voronoi_robust_fpt.hpp` |
-| `src/geometry/geometry_type.hpp` | `include/boost/polygon/voronoi_geometry_type.hpp` |
-| `src/geometry/site.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
 | `src/predicates.hpp` | `include/boost/polygon/detail/voronoi_predicates.hpp` |
-| `src/sweep/sweepline.hpp` | `include/boost/polygon/voronoi_builder.hpp` |
-| `src/sweep/sweep_diagram.hpp` | `include/boost/polygon/voronoi_diagram.hpp` |
+| `src/circle/circle_event.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
+| `src/sweep/arc_boundary.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
+| `src/sweep/event_queue.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp` |
+| `src/geometry/site.hpp` | `include/boost/polygon/detail/voronoi_structures.hpp`, `include/boost/polygon/voronoi_geometry_type.hpp` |
+| `src/sweep/sweepline.hpp`, `src/sweep/sweepline_impl.hpp` | `include/boost/polygon/voronoi_builder.hpp` |
+| `src/sweep/sweep_diagram.hpp`, `src/sweep/sweep_diagram.cpp` | `include/boost/polygon/voronoi_diagram.hpp` |
 | `tests/small_inputs.hpp`, `tests/small_inputs_test.cpp` | `test/voronoi_builder_test.cpp` |
 | `tests/numbers_test.cpp` | `test/voronoi_ctypes_test.cpp` |
 | `tests/predicates_test.cpp` | `test/voronoi_predicates_test.cpp` |
