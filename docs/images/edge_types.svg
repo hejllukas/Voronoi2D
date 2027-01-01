@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" stroke-linecap="round" font-family="system-ui, sans-serif" font-size="15">
+<rect width="760" height="330" rx="16" fill="#fbfaf7"/>
+<path fill="none" stroke="#2f6f9f" stroke-width="2.6" d="M170 158.75L-359.614 357.355"/>
+<path fill="none" stroke="#c08a3e" stroke-width="1.6" stroke-dasharray="5 5" d="M170 158.75L170 775"/>
+<path fill="none" stroke="#3f8f5f" stroke-width="2.6" d="M200.315 144.51Q185.157 153.066 170 158.75"/>
+<path fill="none" stroke="#2f6f9f" stroke-width="2.6" d="M257.009 -394.085L200.315 144.51"/>
+<path fill="none" stroke="#3f8f5f" stroke-width="2.6" d="M417.025 131.09Q308.67 221.663 200.315 144.51"/>
+<path fill="none" stroke="#c08a3e" stroke-width="1.6" stroke-dasharray="5 5" d="M430 139.522L430 775"/>
+<path fill="none" stroke="#2f6f9f" stroke-width="2.6" d="M321.861 -394.763L414.86 116.729"/>
+<path fill="none" stroke="#c08a3e" stroke-width="1.6" stroke-dasharray="5 5" d="M1083.43 -180.413L414.86 116.729"/>
+<path fill="none" stroke="#3f8f5f" stroke-width="2.6" d="M417.025 131.09Q416.149 123.818 414.86 116.729"/>
+<path fill="none" stroke="#2f6f9f" stroke-width="2.6" d="M430 139.522L417.025 131.09"/>
+<path fill="none" stroke="#3f8f5f" stroke-width="2.6" d="M515 287.778Q515 194.761 430 139.522"/>
+<path fill="none" stroke="#c08a3e" stroke-width="1.6" stroke-dasharray="5 5" d="M1125.23 16.5641L515 287.778"/>
+<path fill="none" stroke="#2f6f9f" stroke-width="2.6" d="M515 771.56L515 287.778"/>
+<path stroke="#20242a" stroke-width="5" d="M170 250L430 250"/>
+<path stroke="#20242a" stroke-width="5" d="M520 70L600 250"/>
+<circle cx="110" cy="90" r="5.5" fill="#d1495b"/>
+<circle cx="300" cy="110" r="5.5" fill="#d1495b"/>
+<g>
+<text x="66" y="168" fill="#2f6f9f" font-weight="600">Line</text>
+<text x="222" y="70" fill="#2f6f9f" font-weight="600">Line</text>
+<text x="272" y="203" fill="#3f8f5f" font-weight="600">Parabola</text>
+<text x="180" y="300" fill="#a87428" font-weight="600">Separator</text>
+<text x="628" y="66" fill="#a87428" font-weight="600">Separator</text>
+</g>
+</svg>

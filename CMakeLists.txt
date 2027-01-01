@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(voronoi2d VERSION 0.1.0 LANGUAGES CXX)
 
-option(VORONOI2D_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+option(VORONOI2D_BUILD_TESTS "Build the tests and examples" ${PROJECT_IS_TOP_LEVEL})
 option(VORONOI2D_INSTALL "Install the library" ${PROJECT_IS_TOP_LEVEL})
 
 add_library(voronoi2d STATIC
@@ -43,5 +43,6 @@ endif()
 
 if(VORONOI2D_BUILD_TESTS)
   enable_testing()
+  add_subdirectory(examples)
   add_subdirectory(tests)
 endif()

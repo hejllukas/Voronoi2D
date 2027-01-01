@@ -1,0 +1,5 @@
+foreach(example first_diagram own_types draw_svg)
+  add_executable(${example} ${example}.cpp)
+  target_link_libraries(${example} PRIVATE voronoi2d::voronoi2d)
+  add_test(NAME example.${example} COMMAND ${example})
+endforeach()
