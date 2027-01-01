@@ -1,636 +1,287 @@
-// Boost.Polygon library voronoi_predicates_test.cpp file
+// Copyright 2026 Lukáš Hejl
+// Modified in 2026 from Boost.Polygon, see THIRD_PARTY.md.
+// SPDX-License-Identifier: AGPL-3.0-or-later AND BSL-1.0
 
-//          Copyright Andrii Sydorchuk 2010-2012.
-// Distributed under the Boost Software License, Version 1.0.
-//    (See accompanying file LICENSE_1_0.txt or copy at
-//          http://www.boost.org/LICENSE_1_0.txt)
+// Copyright Andrii Sydorchuk 2010-2012. Distributed under the Boost Software License, Version 1.0.
+// (See accompanying file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-// See http://www.boost.org for updates, documentation, and revision history.
+/**
+ * @file
+ * @brief Answers of the predicates that were calculated by hand.
+ */
 
-#include <boost/core/lightweight_test.hpp>
-#include <boost/polygon/detail/voronoi_ctypes.hpp>
-#include <boost/polygon/detail/voronoi_predicates.hpp>
-#include <boost/polygon/detail/voronoi_structures.hpp>
-#include <boost/polygon/voronoi_geometry_type.hpp>
+#include "geometry/site.hpp"
+#include "numeric/big_integer.hpp"
+#include "predicates.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
-#include <map>
+#include <utility>
+#include <vector>
 
-using namespace boost::polygon::detail;
-using namespace boost::polygon;
+namespace {
 
-ulp_comparison<double> ulp_cmp;
+using Predicates  = voronoi2d::detail::voronoi_predicates<voronoi2d::detail::voronoi_ctype_traits<std::int32_t>>;
+using Orientation = Predicates::orientation_test;
+using Point       = voronoi2d::detail::point_2d<std::int32_t>;
+using Site        = voronoi2d::detail::site_event<std::int32_t>;
+using Circle      = voronoi2d::detail::circle_event<double>;
+using Border      = voronoi2d::detail::beach_line_node_key<Site>;
+using EventOrder  = Predicates::event_comparison_predicate<Site, Circle>;
+using Existence   = Predicates::circle_existence_predicate<Site>;
+template<typename Calculation>
+using CircleFormation = Predicates::circle_formation_predicate<Site, Circle, Existence, Calculation>;
+using RoundedCircle   = CircleFormation<Predicates::lazy_circle_formation_functor<Site, Circle>>;
+using ExactCircle     = CircleFormation<Predicates::mp_circle_formation_functor<Site, Circle>>;
 
-typedef voronoi_predicates< voronoi_ctype_traits<int> > VP;
-typedef point_2d<int> point_type;
-typedef site_event<int> site_type;
-typedef circle_event<double> circle_type;
-VP::event_comparison_predicate<site_type, circle_type> event_comparison;
+constexpr std::int32_t lowest  = std::numeric_limits<std::int32_t>::min();
+constexpr std::int32_t highest = std::numeric_limits<std::int32_t>::max();
 
-typedef beach_line_node_key<site_type> key_type;
-typedef VP::distance_predicate<site_type> distance_predicate_type;
-typedef VP::node_comparison_predicate<key_type> node_comparison_type;
-typedef std::map<key_type, int, node_comparison_type> beach_line_type;
-typedef beach_line_type::iterator bieach_line_iterator;
-distance_predicate_type distance_predicate;
-node_comparison_type node_comparison;
+/**
+ * @brief Returns the site with the given place in the order of sites.
+ */
+Site site(Site result, std::size_t index)
+{
+    result.sorted_index(index);
+    return result;
+}
 
-typedef VP::circle_existence_predicate<site_type> CEP_type;
-typedef VP::mp_circle_formation_functor<site_type, circle_type> MP_CFF_type;
-typedef VP::lazy_circle_formation_functor<site_type, circle_type> lazy_CFF_type;
-VP::circle_formation_predicate<site_type, circle_type, CEP_type, MP_CFF_type> mp_predicate;
-VP::circle_formation_predicate<site_type, circle_type, CEP_type, lazy_CFF_type> lazy_predicate;
+/**
+ * @brief Returns the other side of a segment.
+ */
+Site reversed(Site result, std::size_t index)
+{
+    result.inverse();
+    return site(result, index);
+}
 
-#define CHECK_ORIENTATION(P1, P2, P3, R1, R2) \
-    BOOST_TEST_EQ(VP::ot::eval(P1, P2, P3) == R1, true); \
-    BOOST_TEST_EQ(VP::ot::eval(P1, P3, P2) == R2, true); \
-    BOOST_TEST_EQ(VP::ot::eval(P2, P1, P3) == R2, true); \
-    BOOST_TEST_EQ(VP::ot::eval(P2, P3, P1) == R1, true); \
-    BOOST_TEST_EQ(VP::ot::eval(P3, P1, P2) == R1, true); \
-    BOOST_TEST_EQ(VP::ot::eval(P3, P2, P1) == R2, true)
+/**
+ * @brief Checks both ways of the calculation, the second one uses long integers.
+ */
+void expect_circles(
+    const Site &first, const Site &second, const Site &third, bool exists, double x, double y, double right_edge)
+{
+    Circle circle;
+    Circle exact_circle;
+    EXPECT_EQ(RoundedCircle()(first, second, third, circle), exists);
+    EXPECT_EQ(ExactCircle()(first, second, third, exact_circle), exists);
+    if (exists) {
+        for (const Circle &result : {circle, exact_circle}) {
+            EXPECT_DOUBLE_EQ(result.x(), x);
+            EXPECT_DOUBLE_EQ(result.y(), y);
+            EXPECT_DOUBLE_EQ(result.lower_x(), right_edge);
+        }
+    }
+}
 
-#define CHECK_EVENT_COMPARISON(A, B, R1, R2) \
-    BOOST_TEST_EQ(event_comparison(A, B), R1); \
-    BOOST_TEST_EQ(event_comparison(B, A), R2)
+void expect_circle(const Site &first, const Site &second, const Site &third, double x, double y, double right_edge)
+{
+    expect_circles(first, second, third, true, x, y, right_edge);
+}
 
-#define CHECK_DISTANCE_PREDICATE(S1, S2, P3, RES) \
-    BOOST_TEST_EQ(distance_predicate(S1, S2, P3), RES)
+void expect_no_circle(const Site &first, const Site &second, const Site &third)
+{
+    expect_circles(first, second, third, false, 0., 0., 0.);
+}
 
-#define CHECK_NODE_COMPARISON(node, nodes, res, sz) \
-    for (int i = 0; i < sz; ++i) { \
-      BOOST_TEST_EQ(node_comparison(node, nodes[i]), res[i]); \
-      BOOST_TEST_EQ(node_comparison(nodes[i], node), !res[i]); \
+/**
+ * @brief Checks from which arc the new sites are reached. True is the upper one, the border itself is false.
+ */
+void expect_side(const Site &below, const Site &above, const std::vector<std::pair<Point, bool>> &places)
+{
+    for (const auto &[place, is_above] : places) {
+        EXPECT_EQ(Predicates::distance_predicate<Site>()(below, above, place), is_above)
+            << place.x() << ' ' << place.y();
+    }
+}
+
+/**
+ * @brief Checks which new sites are above the border between two arcs.
+ */
+void expect_places(const Border &border, const std::vector<std::pair<Site, bool>> &sites)
+{
+    for (const auto &[new_site, is_above] : sites) {
+        EXPECT_EQ(Predicates::node_comparison_predicate<Border>()(border, Border(new_site)), is_above) << new_site.y();
+    }
+}
+
+} // namespace
+
+TEST(Predicates, TurnAtTheEndsOfTheRange)
+{
+    const Point first = {lowest, lowest};
+    const Point last  = {highest, highest};
+    EXPECT_EQ(Orientation::eval(first, Point{0, 0}, last), Orientation::COLLINEAR);
+    EXPECT_EQ(Orientation::eval(first, last, Point{0, 0}), Orientation::COLLINEAR);
+    // The second place is one unit from the line.
+    for (const Point &place : {Point{lowest, highest}, Point{highest - 1, highest}}) {
+        EXPECT_EQ(Orientation::eval(first, place, last), Orientation::RIGHT);
+        EXPECT_EQ(Orientation::eval(place, last, first), Orientation::RIGHT);
+        EXPECT_EQ(Orientation::eval(last, first, place), Orientation::RIGHT);
+        EXPECT_EQ(Orientation::eval(first, last, place), Orientation::LEFT);
+        EXPECT_EQ(Orientation::eval(last, place, first), Orientation::LEFT);
+        EXPECT_EQ(Orientation::eval(place, first, last), Orientation::LEFT);
+    }
+}
+
+// The sites are written from the first one to the last one.
+TEST(Predicates, OrderOfSites)
+{
+    const std::vector<std::vector<Site>> orders = {{{0, 2}, {1, 2}, {1, 3}},
+                                                   {{0, -2, 0, -1}, {0, 0}, {0, 0, 0, 2}, {0, 2}},
+                                                   {{0, 0, 0, 2}, {0, -2, 1, 1}},
+                                                   {{0, 0, 0, 2}, {0, 0, 1, 1}},
+                                                   {{0, -10, 0, -1}, {0, 0, 10, 10}, {0, 0, 10, 9}},
+                                                   {{0, -1}, {0, 0, 10, 10}},
+                                                   {{0, 0}, {0, 0, 10, 10}},
+                                                   {{0, 1}, {0, 0, 10, 10}},
+                                                   {{0, 1, 0, 10}, {0, 0, 10, 10}},
+                                                   {{0, 0, 9, 10}, {0, 0, 10, 10}}};
+    const EventOrder                     is_before{};
+    for (const std::vector<Site> &order : orders) {
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            for (std::size_t j = 0; j < order.size(); ++j) {
+                EXPECT_EQ(is_before(order[i], order[j]), i < j) << i << ' ' << j;
+            }
+        }
+    }
+}
+
+// The right edge decides, then the height of the center.
+TEST(Predicates, OrderOfCircles)
+{
+    const EventOrder is_before{};
+    const Circle     circle(1., 2., 3.);
+    for (const Circle &same : {Circle(1., 2., 3.), Circle(-1., 2., 3.)}) {
+        EXPECT_FALSE(is_before(circle, same));
+        EXPECT_FALSE(is_before(same, circle));
     }
 
-#define CHECK_CIRCLE(circle, c_x, c_y, l_x) \
-    BOOST_TEST_EQ(ulp_cmp(c1.x(), c_x, 10), ulp_comparison<double>::EQUAL); \
-    BOOST_TEST_EQ(ulp_cmp(c1.y(), c_y, 10), ulp_comparison<double>::EQUAL); \
-    BOOST_TEST_EQ(ulp_cmp(c1.lower_x(), l_x, 10), ulp_comparison<double>::EQUAL)
+    for (const Circle &later : {Circle(1., 3., 3.), Circle(1., 2., 4.)}) {
+        EXPECT_TRUE(is_before(circle, later));
+        EXPECT_FALSE(is_before(later, circle));
+    }
 
-#define CHECK_CIRCLE_EXISTENCE(s1, s2, s3, RES) \
-  { circle_type c1; \
-    BOOST_TEST_EQ(lazy_predicate(s1, s2, s3, c1), RES); }
-
-#define CHECK_CIRCLE_FORMATION_PREDICATE(s1, s2, s3, c_x, c_y, l_x) \
-  { circle_type c1, c2; \
-    BOOST_TEST_EQ(mp_predicate(s1, s2, s3, c1), true); \
-    BOOST_TEST_EQ(lazy_predicate(s1, s2, s3, c2), true); \
-    CHECK_CIRCLE(c1, c_x, c_y, l_x); \
-    CHECK_CIRCLE(c2, c_x, c_y, l_x); }
-
-void orientation_test()
-{
-  int min_int = (std::numeric_limits<int>::min)();
-  int max_int = (std::numeric_limits<int>::max)();
-  point_type point1(min_int, min_int);
-  point_type point2(0, 0);
-  point_type point3(max_int, max_int);
-  point_type point4(min_int, max_int);
-  point_type point5(max_int-1, max_int);
-  CHECK_ORIENTATION(point1, point2, point3, VP::ot::COLLINEAR, VP::ot::COLLINEAR);
-  CHECK_ORIENTATION(point1, point4, point3, VP::ot::RIGHT, VP::ot::LEFT);
-  CHECK_ORIENTATION(point1, point5, point3, VP::ot::RIGHT, VP::ot::LEFT);
+    EXPECT_FALSE(is_before(circle, Circle(0., 2., 2.)));
+    EXPECT_TRUE(is_before(Circle(0., 2., 2.), circle));
 }
 
-void event_comparison_test1()
+// The circle has its center in (1, 2) and its right edge in x = 3.
+TEST(Predicates, OrderOfACircleAndASite)
 {
-  site_type site(1, 2);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 2), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(1, 3), true, false);
-  CHECK_EVENT_COMPARISON(site, site_type(1, 2), false, false);
+    const Circle     circle(1., 2., 3.);
+    const EventOrder is_before{};
+    EXPECT_TRUE(is_before(Site(0, 100), circle));
+    EXPECT_FALSE(is_before(circle, Site(0, 100)));
+    for (const std::int32_t y : {0, 2, 3}) {
+        EXPECT_FALSE(is_before(circle, Site(3, y)));
+        EXPECT_FALSE(is_before(Site(3, y), circle));
+    }
+
+    EXPECT_TRUE(is_before(circle, Site(4, 2)));
+    EXPECT_FALSE(is_before(Site(4, 2), circle));
 }
 
-void event_comparison_test2()
+TEST(Predicates, SideOfABorderOfTwoArcs)
 {
-  site_type site(0, 0, 0, 2);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 2), true, false);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 0), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, -2, 0, -1), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, -2, 1, 1), true, false);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 0, 1, 1), true, false);
+    expect_side(site({-5, 0}, 1), site({-8, 9}, 0), {{{0, 5}, false}, {{0, 4}, false}, {{0, 6}, true}});
+    expect_side(site({-2, 1}, 2), site({-5, 0}, 1), {{{0, 5}, false}, {{0, 4}, false}, {{0, 6}, true}});
+
+    expect_side(site({-2, 10}, 1), site({-4, 0, -4, 20}, 0), {{{0, 11}, false}, {{0, 9}, false}});
+    expect_side(site({-4, 0, -4, 20}, 0), site({-2, 10}, 1), {{{0, 11}, true}, {{0, 9}, true}});
+
+    expect_side(reversed({-5, 5, 2, -2}, 0), site({-2, 4}, 1),
+                {{{0, -1}, false}, {{0, 1}, false}, {{0, 4}, true}, {{0, 5}, true}});
+    expect_side(site({-2, 4}, 1), reversed({-5, 5, 2, -2}, 0),
+                {{{0, -1}, false}, {{0, 1}, false}, {{0, 4}, false}, {{0, 5}, false}});
+
+    expect_side(site({-5, 5, 2, -2}, 0), site({-2, -4}, 2),
+                {{{0, 1}, true}, {{0, -2}, true}, {{0, -8}, true}, {{0, -9}, true}});
+    expect_side(site({-2, -4}, 2), site({-5, 5, 2, -2}, 0),
+                {{{0, 1}, true}, {{0, -2}, false}, {{0, -8}, false}, {{0, -9}, false}});
+    expect_side(site({-5, 5, 2, -2}, 0), site({-4, 1}, 1),
+                {{{0, 1}, true}, {{0, -2}, true}, {{0, -8}, true}, {{0, -9}, true}});
+    expect_side(site({-4, 1}, 1), site({-5, 5, 2, -2}, 0),
+                {{{0, 1}, true}, {{0, -2}, false}, {{0, -8}, false}, {{0, -9}, false}});
+
+    expect_side(site({-2, 4}, 3), reversed({-5, 5, 2, -2}, 0),
+                {{{0, 1}, false}, {{0, 4}, false}, {{0, 5}, false}, {{0, 7}, true}});
+    expect_side(site({-2, -4}, 2), site({-5, 5, 2, -2}, 0),
+                {{{0, -2}, false}, {{0, -8}, false}, {{0, -9}, false}, {{0, -18}, false}, {{0, -1}, true}});
+    expect_side(site({-4, 1}, 1), site({-5, 5, 2, -2}, 0),
+                {{{0, -2}, false}, {{0, -8}, false}, {{0, -9}, false}, {{0, -18}, false}, {{0, -1}, true}});
+
+    expect_side(site({-5, 0, 2, 7}, 0), reversed({-5, 0, 2, 7}, 0),
+                {{{2, 7}, false}, {{1, 5}, false}, {{-1, 5}, true}});
+
+    expect_side(reversed({-5, 5, 2, -2}, 1), site({-5, 5, 0, 6}, 0),
+                {{{0, 2}, false}, {{0, 5}, true}, {{0, 6}, true}, {{0, 8}, true}});
+    expect_side(reversed({-5, 5, 2, -2}, 1), site({-2, 4, 0, 4}, 2),
+                {{{0, 2}, false}, {{0, 5}, true}, {{0, 6}, true}, {{0, 8}, true}});
+    expect_side(reversed({-2, 4, 0, 4}, 2), reversed({-5, 5, 2, -2}, 1),
+                {{{0, 2}, false}, {{0, 5}, false}, {{0, 6}, false}, {{0, 8}, true}});
+
+    expect_side(reversed({-5, 3, -2, 2}, 0), site({-5, 5, -2, 2}, 1), {{{-4, 2}, false}});
 }
 
-void event_comparison_test3()
+TEST(Predicates, PlaceOfANewSite)
 {
-  site_type site(0, 0, 10, 10);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 0), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, -1), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 1), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 1, 0, 10), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, -10, 0, -1), false, true);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 0, 10, 9), true, false);
-  CHECK_EVENT_COMPARISON(site, site_type(0, 0, 9, 10), false, true);
+    expect_places({site({1, 0}, 1), site({0, 2}, 0)}, {{site({2, -10}, 2), false},
+                                                       {site({2, -1}, 2), false},
+                                                       {site({2, 0}, 2), false},
+                                                       {site({2, 1}, 2), false},
+                                                       {site({2, 2}, 2), true},
+                                                       {site({2, 3}, 2), true}});
+    expect_places({site({0, 1}, 0), site({1, 0}, 1)}, {{site({2, -3}, 2), false},
+                                                       {site({2, -2}, 2), true},
+                                                       {site({2, -1}, 2), true},
+                                                       {site({2, 0}, 2), true},
+                                                       {site({2, 1}, 2), true},
+                                                       {site({2, 3}, 2), true}});
+    expect_places({site({0, 0}, 0), site({1, 2}, 1)}, {{site({2, -10}, 2), false},
+                                                       {site({2, 0}, 2), false},
+                                                       {site({2, 1}, 2), true},
+                                                       {site({2, 2}, 2), true},
+                                                       {site({2, 5}, 2), true},
+                                                       {site({2, 20}, 2), true}});
+    expect_places({site({1, 1}, 1), site({0, 0}, 0)}, {{site({2, -3}, 2), false},
+                                                       {site({2, -2}, 2), false},
+                                                       {site({2, 0}, 2), false},
+                                                       {site({2, 1}, 2), false},
+                                                       {site({2, 2}, 2), false},
+                                                       {site({2, 3}, 2), false},
+                                                       {site({2, 5}, 2), true}});
+    expect_places({site({0, 0}, 0), site({0, 2}, 1)},
+                  {{site({1, 0}, 2), false}, {site({1, 1}, 2), false}, {site({1, 2}, 2), true}});
+    expect_places({site({0, 0}, 0), site({1, 1}, 2)},
+                  {{site({1, 0}, 1), false}, {site({1, 1}, 2), true}, {site({1, 2}, 3), true}});
 }
 
-void event_comparison_test4()
+TEST(Predicates, CirclesOfThreeSites)
 {
-  circle_type circle(1, 2, 3);
-  CHECK_EVENT_COMPARISON(circle, circle_type(1, 2, 3), false, false);
-  CHECK_EVENT_COMPARISON(circle, circle_type(1, 3, 3), true, false);
-  CHECK_EVENT_COMPARISON(circle, circle_type(1, 2, 4), true, false);
-  CHECK_EVENT_COMPARISON(circle, circle_type(0, 2, 2), false, true);
-  CHECK_EVENT_COMPARISON(circle, circle_type(-1, 2, 3), false, false);
-}
-
-void event_comparison_test5()
-{
-  circle_type circle(1, 2, 3);
-  CHECK_EVENT_COMPARISON(circle, site_type(0, 100), false, true);
-  CHECK_EVENT_COMPARISON(circle, site_type(3, 0), false, false);
-  CHECK_EVENT_COMPARISON(circle, site_type(3, 2), false, false);
-  CHECK_EVENT_COMPARISON(circle, site_type(3, 3), false, false);
-  CHECK_EVENT_COMPARISON(circle, site_type(4, 2), true, false);
-}
-
-void distance_predicate_test1()
-{
-  site_type site1(-5, 0);
-  site1.sorted_index(1);
-  site_type site2(-8, 9);
-  site2.sorted_index(0);
-  site_type site3(-2, 1);
-  site3.sorted_index(2);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 5), false);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, 5), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 4), false);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, 4), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 6), true);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, 6), true);
-}
-
-void distance_predicate_test2()
-{
-  site_type site1(-4, 0, -4, 20);
-  site1.sorted_index(0);
-  site_type site2(-2, 10);
-  site2.sorted_index(1);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 11), false);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 9), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 11), true);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 9), true);
-}
-
-void distance_predicate_test3()
-{
-  site_type site1(-5, 5, 2, -2);
-  site1.sorted_index(0);
-  site1.inverse();
-  site_type site2(-2, 4);
-  site2.sorted_index(1);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, -1), false);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, -1), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 1), false);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 1), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 4), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 4), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 5), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 5), false);
-}
-
-void distance_predicate_test4()
-{
-  site_type site1(-5, 5, 2, -2);
-  site1.sorted_index(0);
-  site_type site2(-2, -4);
-  site2.sorted_index(2);
-  site_type site3(-4, 1);
-  site3.sorted_index(1);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, 1), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, 1), true);
-  CHECK_DISTANCE_PREDICATE(site1, site3, point_type(0, 1), true);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, 1), true);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, -2), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, -2), false);
-  CHECK_DISTANCE_PREDICATE(site1, site3, point_type(0, -2), true);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, -2), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, -8), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, -8), false);
-  CHECK_DISTANCE_PREDICATE(site1, site3, point_type(0, -8), true);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, -8), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(0, -9), true);
-  CHECK_DISTANCE_PREDICATE(site2, site1, point_type(0, -9), false);
-  CHECK_DISTANCE_PREDICATE(site1, site3, point_type(0, -9), true);
-  CHECK_DISTANCE_PREDICATE(site3, site1, point_type(0, -9), false);
-}
-
-void distance_predicate_test5()
-{
-  site_type site1(-5, 5, 2, -2);
-  site1.sorted_index(0);
-  site_type site2 = site1;
-  site2.inverse();
-  site_type site3(-2, 4);
-  site3.sorted_index(3);
-  site_type site4(-2, -4);
-  site4.sorted_index(2);
-  site_type site5(-4, 1);
-  site5.sorted_index(1);
-  CHECK_DISTANCE_PREDICATE(site3, site2, point_type(0, 1), false);
-  CHECK_DISTANCE_PREDICATE(site3, site2, point_type(0, 4), false);
-  CHECK_DISTANCE_PREDICATE(site3, site2, point_type(0, 5), false);
-  CHECK_DISTANCE_PREDICATE(site3, site2, point_type(0, 7), true);
-  CHECK_DISTANCE_PREDICATE(site4, site1, point_type(0, -2), false);
-  CHECK_DISTANCE_PREDICATE(site5, site1, point_type(0, -2), false);
-  CHECK_DISTANCE_PREDICATE(site4, site1, point_type(0, -8), false);
-  CHECK_DISTANCE_PREDICATE(site5, site1, point_type(0, -8), false);
-  CHECK_DISTANCE_PREDICATE(site4, site1, point_type(0, -9), false);
-  CHECK_DISTANCE_PREDICATE(site5, site1, point_type(0, -9), false);
-  CHECK_DISTANCE_PREDICATE(site4, site1, point_type(0, -18), false);
-  CHECK_DISTANCE_PREDICATE(site5, site1, point_type(0, -18), false);
-  CHECK_DISTANCE_PREDICATE(site4, site1, point_type(0, -1), true);
-  CHECK_DISTANCE_PREDICATE(site5, site1, point_type(0, -1), true);
-}
-
-void distance_predicate_test6()
-{
-  site_type site1(-5, 0, 2, 7);
-  site_type site2 = site1;
-  site2.inverse();
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(2, 7), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(1, 5), false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(-1, 5), true);
-}
-
-void distance_predicate_test7()
-{
-  site_type site1(-5, 5, 2, -2);
-  site1.sorted_index(1);
-  site1.inverse();
-  site_type site2(-5, 5, 0, 6);
-  site2.sorted_index(0);
-  site_type site3(-2, 4, 0, 4);
-  site3.sorted_index(2);
-  point_type site4(0, 2);
-  point_type site5(0, 5);
-  point_type site6(0, 6);
-  point_type site7(0, 8);
-  CHECK_DISTANCE_PREDICATE(site1, site2, site4, false);
-  CHECK_DISTANCE_PREDICATE(site1, site2, site5, true);
-  CHECK_DISTANCE_PREDICATE(site1, site2, site6, true);
-  CHECK_DISTANCE_PREDICATE(site1, site2, site7, true);
-  CHECK_DISTANCE_PREDICATE(site1, site3, site4, false);
-  CHECK_DISTANCE_PREDICATE(site1, site3, site5, true);
-  CHECK_DISTANCE_PREDICATE(site1, site3, site6, true);
-  CHECK_DISTANCE_PREDICATE(site1, site3, site7, true);
-  site3.inverse();
-  CHECK_DISTANCE_PREDICATE(site3, site1, site4, false);
-  CHECK_DISTANCE_PREDICATE(site3, site1, site5, false);
-  CHECK_DISTANCE_PREDICATE(site3, site1, site6, false);
-  CHECK_DISTANCE_PREDICATE(site3, site1, site7, true);
-}
-
-void distance_predicate_test8()
-{
-  site_type site1(-5, 3, -2, 2);
-  site1.sorted_index(0);
-  site1.inverse();
-  site_type site2(-5, 5, -2, 2);
-  site2.sorted_index(1);
-  CHECK_DISTANCE_PREDICATE(site1, site2, point_type(-4, 2), false);
-}
-
-void node_comparison_test1()
-{
-  beach_line_type beach_line;
-  site_type site1(0, 0);
-  site1.sorted_index(0);
-  site_type site2(0, 2);
-  site2.sorted_index(1);
-  site_type site3(1, 0);
-  site3.sorted_index(2);
-  beach_line[key_type(site1, site2)] = 2;
-  beach_line[key_type(site1, site3)] = 0;
-  beach_line[key_type(site3, site1)] = 1;
-  int cur_index = 0;
-  for (bieach_line_iterator it = beach_line.begin();
-       it != beach_line.end(); ++it, ++cur_index) {
-    BOOST_TEST_EQ(it->second, cur_index);
-  }
-}
-
-void node_comparison_test2()
-{
-  beach_line_type beach_line;
-  site_type site1(0, 1);
-  site1.sorted_index(0);
-  site_type site2(2, 0);
-  site2.sorted_index(1);
-  site_type site3(2, 4);
-  site3.sorted_index(2);
-  beach_line[key_type(site1, site2)] = 0;
-  beach_line[key_type(site2, site1)] = 1;
-  beach_line[key_type(site1, site3)] = 2;
-  beach_line[key_type(site3, site1)] = 3;
-  int cur_index = 0;
-  for (bieach_line_iterator it = beach_line.begin();
-       it != beach_line.end(); ++it, ++cur_index) {
-    BOOST_TEST_EQ(it->second, cur_index);
-  }
-}
-
-void node_comparison_test3()
-{
-  key_type node(site_type(1, 0).sorted_index(1), site_type(0, 2).sorted_index(0));
-  key_type nodes[] = {
-    key_type(site_type(2, -10).sorted_index(2)),
-    key_type(site_type(2, -1).sorted_index(2)),
-    key_type(site_type(2, 0).sorted_index(2)),
-    key_type(site_type(2, 1).sorted_index(2)),
-    key_type(site_type(2, 2).sorted_index(2)),
-    key_type(site_type(2, 3).sorted_index(2)),
-  };
-  bool res[] = {false, false, false, false, true, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 6);
-}
-
-void node_comparison_test4()
-{
-  key_type node(site_type(0, 1).sorted_index(0), site_type(1, 0).sorted_index(1));
-  key_type nodes[] = {
-    key_type(site_type(2, -3).sorted_index(2)),
-    key_type(site_type(2, -2).sorted_index(2)),
-    key_type(site_type(2, -1).sorted_index(2)),
-    key_type(site_type(2, 0).sorted_index(2)),
-    key_type(site_type(2, 1).sorted_index(2)),
-    key_type(site_type(2, 3).sorted_index(2)),
-  };
-  bool res[] = {false, true, true, true, true, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 6);
-}
-
-void node_comparison_test5()
-{
-  key_type node(site_type(0, 0).sorted_index(0), site_type(1, 2).sorted_index(1));
-  key_type nodes[] = {
-    key_type(site_type(2, -10).sorted_index(2)),
-    key_type(site_type(2, 0).sorted_index(2)),
-    key_type(site_type(2, 1).sorted_index(2)),
-    key_type(site_type(2, 2).sorted_index(2)),
-    key_type(site_type(2, 5).sorted_index(2)),
-    key_type(site_type(2, 20).sorted_index(2)),
-  };
-  bool res[] = {false, false, true, true, true, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 6);
-}
-
-void node_comparison_test6()
-{
-  key_type node(site_type(1, 1).sorted_index(1), site_type(0, 0).sorted_index(0));
-  key_type nodes[] = {
-    key_type(site_type(2, -3).sorted_index(2)),
-    key_type(site_type(2, -2).sorted_index(2)),
-    key_type(site_type(2, 0).sorted_index(2)),
-    key_type(site_type(2, 1).sorted_index(2)),
-    key_type(site_type(2, 2).sorted_index(2)),
-    key_type(site_type(2, 3).sorted_index(2)),
-    key_type(site_type(2, 5).sorted_index(2)),
-  };
-  bool res[] = {false, false, false, false, false, false, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 7);
-}
-
-void node_comparison_test7()
-{
-  key_type node(site_type(0, 0).sorted_index(0), site_type(0, 2).sorted_index(1));
-  key_type nodes[] = {
-    key_type(site_type(1, 0).sorted_index(2)),
-    key_type(site_type(1, 1).sorted_index(2)),
-    key_type(site_type(1, 2).sorted_index(2)),
-  };
-  bool res[] = {false, false, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 3);
-}
-
-void node_comparison_test8()
-{
-  key_type node(site_type(0, 0).sorted_index(0), site_type(1, 1).sorted_index(2));
-  key_type nodes[] = {
-    key_type(site_type(1, 0).sorted_index(1)),
-    key_type(site_type(1, 1).sorted_index(2)),
-    key_type(site_type(1, 2).sorted_index(3)),
-    key_type(site_type(1, 1).sorted_index(2), site_type(0, 0).sorted_index(0)),
-  };
-  bool res[] = {false, true, true, true};
-  CHECK_NODE_COMPARISON(node, nodes, res, 4);
-}
-
-void circle_formation_predicate_test1()
-{
-  site_type site1(0, 0);
-  site1.sorted_index(1);
-  site_type site2(-8, 0);
-  site2.sorted_index(0);
-  site_type site3(0, 6);
-  site3.sorted_index(2);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, -4.0, 3.0, 1.0);
-}
-
-void circle_formation_predicate_test2()
-{
-  int min_int = (std::numeric_limits<int>::min)();
-  int max_int = (std::numeric_limits<int>::max)();
-  site_type site1(min_int, min_int);
-  site1.sorted_index(0);
-  site_type site2(min_int, max_int);
-  site2.sorted_index(1);
-  site_type site3(max_int-1, max_int-1);
-  site3.sorted_index(2);
-  site_type site4(max_int, max_int);
-  site4.sorted_index(3);
-  CHECK_CIRCLE_EXISTENCE(site1, site2, site4, true);
-  CHECK_CIRCLE_EXISTENCE(site1, site3, site4, false);
-}
-
-void circle_formation_predicate_test3()
-{
-  site_type site1(-4, 0);
-  site1.sorted_index(0);
-  site_type site2(0, 4);
-  site2.sorted_index(4);
-  site_type site3(site1.point0(), site2.point0());
-  site3.sorted_index(1);
-  CHECK_CIRCLE_EXISTENCE(site1, site3, site2, false);
-  site_type site4(-2, 0);
-  site4.sorted_index(2);
-  site_type site5(0, 2);
-  site5.sorted_index(3);
-  CHECK_CIRCLE_EXISTENCE(site3, site4, site5, false);
-  CHECK_CIRCLE_EXISTENCE(site4, site5, site3, false);
-}
-
-void circle_formation_predicate_test4()
-{
-  site_type site1(-4, 0, -4, 20);
-  site1.sorted_index(0);
-  site_type site2(-2, 10);
-  site2.sorted_index(1);
-  site_type site3(4, 10);
-  site3.sorted_index(2);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, 1.0, 6.0, 6.0);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site3, site2, site1, 1.0, 14.0, 6.0);
-}
-
-void circle_formation_predicate_test5()
-{
-  site_type site1(1, 0, 7, 0);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-2, 4, 10, 4);
-  site2.sorted_index(0);
-  site_type site3(6, 2);
-  site3.sorted_index(3);
-  site_type site4(1, 0);
-  site4.sorted_index(1);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site3, site1, site2, 4.0, 2.0, 6.0);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site4, site2, site1, 1.0, 2.0, 3.0);
-}
-
-void circle_formation_predicate_test6()
-{
-  site_type site1(-1, 2, 8, -10);
-  site1.sorted_index(1);
-  site1.inverse();
-  site_type site2(-1, 0, 8, 12);
-  site2.sorted_index(0);
-  site_type site3(1, 1);
-  site3.sorted_index(2);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site3, site2, site1, 6.0, 1.0, 11.0);
-}
-
-void circle_formation_predicate_test7()
-{
-  site_type site1(1, 0, 6, 0);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-6, 4, 0, 12);
-  site2.sorted_index(0);
-  site_type site3(1, 0);
-  site3.sorted_index(1);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site3, site2, site1, 1.0, 5.0, 6.0);
-}
-
-void circle_formation_predicate_test8()
-{
-  site_type site1(1, 0, 5, 0);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(0, 12, 8, 6);
-  site2.sorted_index(0);
-  site_type site3(1, 0);
-  site3.sorted_index(1);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site3, site2, site1, 1.0, 5.0, 6.0);
-}
-
-void circle_formation_predicate_test9()
-{
-  site_type site1(0, 0, 4, 0);
-  site1.sorted_index(1);
-  site_type site2(0, 0, 0, 4);
-  site2.sorted_index(0);
-  site_type site3(0, 4, 4, 4);
-  site3.sorted_index(2);
-  site1.inverse();
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, 2.0, 2.0, 4.0);
-}
-
-void circle_formation_predicate_test10()
-{
-  site_type site1(1, 0, 41, 30);
-  site1.sorted_index(1);
-  site_type site2(-39, 30, 1, 60);
-  site2.sorted_index(0);
-  site_type site3(1, 60, 41, 30);
-  site3.sorted_index(2);
-  site1.inverse();
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, 1.0, 30.0, 25.0);
-}
-
-void circle_formation_predicate_test11()
-{
-  site_type site1(0, 0, 0, 10);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-8, 10);
-  site2.sorted_index(0);
-  site_type site3(-7, 14, -1, 14);
-  site3.sorted_index(1);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, -4.0, 10.0, 0.0);
-}
-
-void circle_formation_predicate_test12()
-{
-  site_type site1(0, 0, 0, 10);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-8, 10);
-  site2.sorted_index(0);
-  site_type site3(-7, 15, -1, 15);
-  site3.sorted_index(1);
-  CHECK_CIRCLE_EXISTENCE(site1, site2, site3, false);
-}
-
-void circle_formation_predicate_test13()
-{
-  site_type site1(0, 0, 0, 10);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-7, -4, -1, -4);
-  site2.sorted_index(1);
-  site2.inverse();
-  site_type site3(-8, 0);
-  site3.sorted_index(0);
-  CHECK_CIRCLE_FORMATION_PREDICATE(site1, site2, site3, -4.0, 0.0, 0.0);
-}
-
-void circle_formation_predicate_test14()
-{
-  site_type site1(0, 0, 0, 10);
-  site1.sorted_index(2);
-  site1.inverse();
-  site_type site2(-7, -5, -1, -5);
-  site2.sorted_index(1);
-  site2.inverse();
-  site_type site3(-8, 0);
-  site3.sorted_index(0);
-  CHECK_CIRCLE_EXISTENCE(site1, site2, site3, false);
-}
-
-int main()
-{
-    orientation_test();
-    event_comparison_test1();
-    event_comparison_test2();
-    event_comparison_test3();
-    event_comparison_test4();
-    event_comparison_test5();
-    distance_predicate_test1();
-    distance_predicate_test2();
-    distance_predicate_test3();
-    distance_predicate_test4();
-    distance_predicate_test5();
-    distance_predicate_test6();
-    distance_predicate_test7();
-    distance_predicate_test8();
-    node_comparison_test1();
-    node_comparison_test2();
-    node_comparison_test3();
-    node_comparison_test4();
-    node_comparison_test5();
-    node_comparison_test6();
-    node_comparison_test7();
-    node_comparison_test8();
-    circle_formation_predicate_test1();
-    circle_formation_predicate_test2();
-    circle_formation_predicate_test3();
-    circle_formation_predicate_test4();
-    circle_formation_predicate_test5();
-    circle_formation_predicate_test6();
-    circle_formation_predicate_test7();
-    circle_formation_predicate_test8();
-    circle_formation_predicate_test9();
-    circle_formation_predicate_test10();
-    circle_formation_predicate_test11();
-    circle_formation_predicate_test12();
-    circle_formation_predicate_test13();
-    circle_formation_predicate_test14();
-    return boost::report_errors();
+    expect_circle(site({0, 0}, 1), site({-8, 0}, 0), site({0, 6}, 2), -4.0, 3.0, 1.0);
+    // The center is (-0.5, -0.5).
+    expect_circle(site({lowest, lowest}, 0), site({lowest, highest}, 1), site({highest, highest}, 3), -0.5, -0.5,
+                  std::sqrt(2.) * 2147483647.5 - 0.5);
+    expect_no_circle(site({lowest, lowest}, 0), site({highest - 1, highest - 1}, 2), site({highest, highest}, 3));
+    expect_no_circle(site({-4, 0}, 0), site({-4, 0, 0, 4}, 1), site({0, 4}, 4));
+    expect_no_circle(site({-4, 0, 0, 4}, 1), site({-2, 0}, 2), site({0, 2}, 3));
+    expect_no_circle(site({-2, 0}, 2), site({0, 2}, 3), site({-4, 0, 0, 4}, 1));
+    expect_circle(site({-4, 0, -4, 20}, 0), site({-2, 10}, 1), site({4, 10}, 2), 1.0, 6.0, 6.0);
+    expect_circle(site({4, 10}, 2), site({-2, 10}, 1), site({-4, 0, -4, 20}, 0), 1.0, 14.0, 6.0);
+    expect_circle(site({6, 2}, 3), reversed({1, 0, 7, 0}, 2), site({-2, 4, 10, 4}, 0), 4.0, 2.0, 6.0);
+    expect_circle(reversed({1, 0, 7, 0}, 2), site({1, 0}, 1), site({-2, 4, 10, 4}, 0), 1.0, 2.0, 3.0);
+    expect_circle(reversed({-1, 2, 8, -10}, 1), site({1, 1}, 2), site({-1, 0, 8, 12}, 0), 6.0, 1.0, 11.0);
+    expect_circle(reversed({1, 0, 6, 0}, 2), site({1, 0}, 1), site({-6, 4, 0, 12}, 0), 1.0, 5.0, 6.0);
+    expect_circle(reversed({1, 0, 5, 0}, 2), site({1, 0}, 1), site({0, 12, 8, 6}, 0), 1.0, 5.0, 6.0);
+    expect_circle(reversed({0, 0, 4, 0}, 1), site({0, 0, 0, 4}, 0), site({0, 4, 4, 4}, 2), 2.0, 2.0, 4.0);
+    expect_circle(reversed({1, 0, 41, 30}, 1), site({-39, 30, 1, 60}, 0), site({1, 60, 41, 30}, 2), 1.0, 30.0, 25.0);
+    expect_circle(reversed({0, 0, 0, 10}, 2), site({-8, 10}, 0), site({-7, 14, -1, 14}, 1), -4.0, 10.0, 0.0);
+    expect_no_circle(reversed({0, 0, 0, 10}, 2), site({-8, 10}, 0), site({-7, 15, -1, 15}, 1));
+    expect_circle(reversed({0, 0, 0, 10}, 2), reversed({-7, -4, -1, -4}, 1), site({-8, 0}, 0), -4.0, 0.0, 0.0);
+    expect_no_circle(reversed({0, 0, 0, 10}, 2), reversed({-7, -5, -1, -5}, 1), site({-8, 0}, 0));
 }
