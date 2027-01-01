@@ -17,6 +17,7 @@
 #include "geometry/turn.hpp"
 #include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
+#include "sweep/arc_search.hpp"
 #include "voronoi2d/geometry.hpp"
 
 #include <gtest/gtest.h>

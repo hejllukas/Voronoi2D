@@ -10,6 +10,7 @@ add_library(voronoi2d STATIC
     src/circle/circle_decisions.cpp
     src/diagram_builder.cpp
     src/find_conflict.cpp
+    src/sweep/arc_search.cpp
     src/sweep/sweep_diagram.cpp
     src/sweep/sweepline.cpp)
 add_library(voronoi2d::voronoi2d ALIAS voronoi2d)

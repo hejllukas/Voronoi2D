@@ -59,7 +59,9 @@ inline std::vector<SmallInput> small_inputs()
             {{}, {{{0, 0}, {4, 0}}, {{4, 0}, {0, 4}}, {{0, 4}, {4, 4}}}, {7, 6, 24}},
             {{}, {{{0, 0}, {4, 0}}, {{4, 0}, {4, 4}}, {{4, 4}, {0, 4}}, {{0, 4}, {0, 0}}}, {8, 5, 24}},
             // The straight corner in (2, 0) adds one vertex and one edge.
-            {{}, {{{0, 0}, {2, 0}}, {{2, 0}, {4, 0}}}, {5, 1, 10}}};
+            {{}, {{{0, 0}, {2, 0}}, {{2, 0}, {4, 0}}}, {5, 1, 10}},
+            // The arcs next to the corner touch so smoothly that double can't tell which one is closer.
+            {{}, {{{-67108864, -1}, {0, 0}}, {{0, 0}, {0, -67108863}}}, {5, 3, 14}}};
 }
 
 } // namespace voronoi2d_test
