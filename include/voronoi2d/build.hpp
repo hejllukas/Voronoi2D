@@ -11,19 +11,58 @@
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <vector>
 
 namespace voronoi2d {
 
 /**
+ * @brief Two input points or segments that conflict with each other.
+ *
+ * The segments cross, overlap or are the same, or something touches a segment between its endpoints.
+ */
+struct Conflict
+{
+    Site first;
+    Site second;
+
+    bool operator==(const Conflict &) const = default;
+};
+
+/**
+ * @brief Thrown when the diagram could not be calculated, because the input breaks the rules of build().
+ */
+class InvalidInput : public std::invalid_argument
+{
+public:
+    InvalidInput(const std::string &message, const Conflict &conflict) :
+        std::invalid_argument(message),
+        conflict_(conflict)
+    {}
+
+    /**
+     * @brief Returns the parts of the input that break the rules. There may be more of them.
+     */
+    const Conflict &conflict() const noexcept
+    {
+        return conflict_;
+    }
+
+private:
+    Conflict conflict_;
+};
+
+/**
  * @brief Builds the Voronoi diagram of the given points and segments.
  *
  * Segments may touch only at their endpoints, no segment may be there twice, not even in the opposite direction, and no
- * point may lie inside a segment. Otherwise the result is an exception or a wrong diagram. The same input always gives
- * the same diagram.
+ * point may lie inside a segment. Otherwise the result is an exception or a wrong diagram; find_conflict() tells
+ * whether the input is valid. The same input always gives the same diagram.
  *
  * The calculation expects the default behavior of floating-point numbers. They are rounded to nearest and a division by
  * zero does not stop the program, it happens on the way to some correct diagrams.
@@ -35,9 +74,12 @@ namespace voronoi2d {
  *
  * For n points and segments it takes O(n log n) time and O(n) memory.
  *
- * @throws std::invalid_argument when the diagram could not be calculated correctly.
+ * @throws InvalidInput when the diagram could not be calculated correctly. The exception tells which parts of the input
+ *     are wrong. A wrong diagram may also be returned without an exception.
+ * @throws std::length_error when there are more than about 500 million points, or a third of that many segments.
  * @throws std::logic_error when the library was compiled with flags that change the results of floating-point
- *     operations.
+ * operations, or when the input is valid and the diagram is not correct. That is an error of the library, please report
+ * it.
  */
 [[nodiscard]] Diagram build(std::span<const Point> points, std::span<const Segment> segments);
 
@@ -49,6 +91,20 @@ namespace voronoi2d {
 [[nodiscard]] inline Diagram build(std::span<const Segment> segments)
 {
     return build(std::span<const Point>(), segments);
+}
+
+/**
+ * @brief Finds two parts of the input that break the rules of build(), or nothing when the input is valid.
+ *
+ * For n points and segments it takes O(n log n) time and O(n) memory.
+ *
+ * @throws std::length_error for the same sizes as build().
+ */
+[[nodiscard]] std::optional<Conflict> find_conflict(std::span<const Point> points, std::span<const Segment> segments);
+
+[[nodiscard]] inline std::optional<Conflict> find_conflict(std::span<const Segment> segments)
+{
+    return find_conflict(std::span<const Point>(), segments);
 }
 
 /**
@@ -106,6 +162,29 @@ template<std::ranges::input_range            Points,
     const std::vector<Point>   converted_points   = detail::convert<Point>(points, to_point);
     const std::vector<Segment> converted_segments = detail::convert<Segment>(segments, to_segment);
     return build(std::span<const Point>(converted_points), std::span<const Segment>(converted_segments));
+}
+
+/**
+ * @brief Finds two of your own segments that break the rules of build(). The function converts each segment to Segment.
+ */
+template<std::ranges::input_range Segments, ConvertsElements<Segments, Segment> ToSegment>
+[[nodiscard]] std::optional<Conflict> find_conflict(Segments &&segments, ToSegment to_segment)
+{
+    return find_conflict(std::span<const Segment>(detail::convert<Segment>(segments, to_segment)));
+}
+
+template<std::ranges::input_range            Points,
+         ConvertsElements<Points, Point>     ToPoint,
+         std::ranges::input_range            Segments,
+         ConvertsElements<Segments, Segment> ToSegment>
+[[nodiscard]] std::optional<Conflict> find_conflict(Points   &&points,
+                                                    ToPoint    to_point,
+                                                    Segments &&segments,
+                                                    ToSegment  to_segment)
+{
+    const std::vector<Point>   converted_points   = detail::convert<Point>(points, to_point);
+    const std::vector<Segment> converted_segments = detail::convert<Segment>(segments, to_segment);
+    return find_conflict(std::span<const Point>(converted_points), std::span<const Segment>(converted_segments));
 }
 
 } // namespace voronoi2d

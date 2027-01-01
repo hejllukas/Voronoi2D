@@ -10,6 +10,7 @@ include(GoogleTest)
 
 add_executable(voronoi2d_tests
     diagram_test.cpp
+    find_conflict_test.cpp
     numbers_test.cpp
     predicates_test.cpp
     small_inputs_test.cpp

@@ -3,18 +3,22 @@
 
 #include "diagram_builder.hpp"
 
+#include "find_conflict.hpp"
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
 #include "sweep/sweep_diagram.hpp"
 #include "sweep/sweepline.hpp"
+#include "voronoi2d/build.hpp"
 #include "voronoi2d/diagram.hpp"
 #include "voronoi2d/geometry.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -65,10 +69,23 @@ void require_separate_operations()
     }
 }
 
+std::string to_string(const Site &site)
+{
+    return (site.type == SiteType::InputPoint ? "point " : "segment ") + std::to_string(site.input_index);
+}
+
+[[noreturn]] void throw_invalid_input(const Conflict &conflict)
+{
+    throw InvalidInput("Invalid input: " + to_string(conflict.first) + " and " + to_string(conflict.second) +
+                           " cross, overlap or touch at a place that is not an endpoint of both.",
+                       conflict);
+}
+
 } // namespace
 
 Diagram DiagramBuilder::build()
 {
+    require_32_bit_indices(points_, segments_);
     require_separate_operations();
     if (points_.empty() && segments_.empty()) {
         return {};
@@ -87,7 +104,12 @@ Diagram DiagramBuilder::build()
 
 void DiagramBuilder::throw_broken_diagram() const
 {
-    throw std::invalid_argument("The Voronoi diagram came out broken, the input probably breaks the rules of build().");
+    const std::optional<Conflict> conflict = find_conflict(points_, segments_, true);
+    if (conflict) {
+        throw_invalid_input(*conflict);
+    }
+
+    throw std::logic_error("The input is valid, but its Voronoi diagram is wrong. Please report it.");
 }
 
 void DiagramBuilder::run_sweepline(SweepDiagram &sweep_diagram) const

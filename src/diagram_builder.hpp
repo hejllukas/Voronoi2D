@@ -37,6 +37,10 @@ private:
         }
     }
 
+    /**
+     * @brief Throws InvalidInput with the parts of the input that are wrong, or std::logic_error when all of it is
+     * valid.
+     */
     [[noreturn]] void throw_broken_diagram() const;
 
     void run_sweepline(SweepDiagram &sweep_diagram) const;

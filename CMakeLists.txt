@@ -7,6 +7,7 @@ option(VORONOI2D_INSTALL "Install the library" ${PROJECT_IS_TOP_LEVEL})
 add_library(voronoi2d STATIC
     src/build.cpp
     src/diagram_builder.cpp
+    src/find_conflict.cpp
     src/sweep/sweep_diagram.cpp
     src/sweep/sweepline.cpp)
 add_library(voronoi2d::voronoi2d ALIAS voronoi2d)

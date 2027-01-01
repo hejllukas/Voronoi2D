@@ -336,7 +336,8 @@ TEST(Diagram, ConvertsPointsBeforeSegments)
     const std::vector<int> places    = {1, 2};
     const Diagram          converted = build(places, to_point, places, to_segment);
     EXPECT_EQ(converted.cells().size(), 8u);
-    EXPECT_EQ(calls, "ppss");
+    EXPECT_FALSE(voronoi2d::find_conflict(places, to_point, places, to_segment));
+    EXPECT_EQ(calls, "ppssppss");
 }
 
 TEST(Diagram, SegmentOfZeroLengthActsAsAPoint)
