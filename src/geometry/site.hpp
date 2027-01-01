@@ -16,6 +16,23 @@
 namespace voronoi2d::detail {
 
 /**
+ * @brief A vector between two points or the direction of a bisector.
+ */
+struct Direction
+{
+    std::int64_t x;
+    std::int64_t y;
+};
+
+/**
+ * @brief Returns the vector between two points. The coordinates have 32 bits, but their difference needs 33 of them.
+ */
+inline Direction operator-(const Point &to, const Point &from)
+{
+    return {static_cast<std::int64_t>(to.x) - from.x, static_cast<std::int64_t>(to.y) - from.y};
+}
+
+/**
  * @brief A point or a segment that the sweepline gets to.
  *
  * A segment gives three sites, one for each endpoint and one for its inside. When the sweepline passes it, both of its

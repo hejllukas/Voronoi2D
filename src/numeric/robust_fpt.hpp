@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "numeric/cross_product.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -50,30 +52,6 @@
 // http://docs.sun.com/source/806-3568/ncg_goldberg.html
 
 namespace voronoi2d::detail {
-
-template<typename T>
-T get_sqrt(const T &that)
-{
-    return (std::sqrt)(that);
-}
-
-template<typename T>
-bool is_pos(const T &that)
-{
-    return that > 0;
-}
-
-template<typename T>
-bool is_neg(const T &that)
-{
-    return that < 0;
-}
-
-template<typename T>
-bool is_zero(const T &that)
-{
-    return that == 0;
-}
 
 template<typename _fpt>
 class robust_fpt

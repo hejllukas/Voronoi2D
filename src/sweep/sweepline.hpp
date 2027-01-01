@@ -9,6 +9,7 @@
 
 #include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
+#include "geometry/turn.hpp"
 #include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
 #include "sweep/event_queue.hpp"

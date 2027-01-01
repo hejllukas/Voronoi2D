@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "numeric/cross_product.hpp"
+
 #include <cmath>
 
 namespace voronoi2d::detail {
@@ -47,11 +49,16 @@ public:
 
     WideExponentDouble operator+(const WideExponentDouble &that) const
     {
+        // The exponent of zero means nothing, so zeros have to be tested first.
+        if (that.mantissa_ == 0.0) {
+            return *this;
+        }
+
         if (this->mantissa_ == 0.0 || that.exponent_ > this->exponent_ + largest_exponent_difference) {
             return that;
         }
 
-        if (that.mantissa_ == 0.0 || this->exponent_ > that.exponent_ + largest_exponent_difference) {
+        if (this->exponent_ > that.exponent_ + largest_exponent_difference) {
             return *this;
         }
 

@@ -89,6 +89,18 @@ TEST(NumberWithExponent, RootAndSign)
     }
 }
 
+TEST(NumberWithExponent, AddsZeroWithALargeExponent)
+{
+    const Number three(3., 0);
+    const Number zero(0., 200);
+    EXPECT_EQ((three + zero).to_double(), 3.);
+    EXPECT_EQ((zero + three).to_double(), 3.);
+    EXPECT_EQ((three - zero).to_double(), 3.);
+    EXPECT_EQ((zero - three).to_double(), -3.);
+    EXPECT_EQ((zero + zero).to_double(), 0.);
+    EXPECT_EQ((zero - zero).to_double(), 0.);
+}
+
 TEST(LongInteger, KeepsItsSignInTheCount)
 {
     constexpr std::int64_t highest = std::numeric_limits<std::int64_t>::max();
@@ -104,6 +116,14 @@ TEST(LongInteger, KeepsItsSignInTheCount)
         EXPECT_EQ(large.chunks()[0], 0xffffffff);
         EXPECT_EQ(large.chunks()[1], 0x7fffffffu);
     }
+}
+
+// The old code overflowed here with the correct result, only UBSan can see it.
+TEST(LongInteger, LowestInt32)
+{
+    const Integer<1> lowest(std::numeric_limits<std::int32_t>::min());
+    EXPECT_EQ(lowest.count(), -1);
+    EXPECT_EQ(lowest.chunks()[0], 0x80000000u);
 }
 
 TEST(LongInteger, CalculatesLikeInt64)
@@ -131,6 +151,23 @@ TEST(LongInteger, CalculatesLikeInt64)
         EXPECT_EQ(Integer<2>(first >> 10).to_double(), static_cast<double>(first >> 10));
         EXPECT_EQ(Integer<2>(short_first).to_double(), static_cast<double>(short_first));
     }
+}
+
+TEST(LongInteger, DifferenceLosesMoreChunks)
+{
+    const Integer<8> one(1);
+    const Integer<8> five(5);
+    Integer<8>       power(1);
+    for (int i = 0; i < 4; ++i) {
+        power = power * Integer<8>(std::int64_t{1} << 32);
+    }
+
+    EXPECT_EQ(power.count(), 5);
+    EXPECT_TRUE(power - (power - five) == five);
+    EXPECT_TRUE((power - five) - power == -five);
+    EXPECT_TRUE((power + five) + (-power) == five);
+    EXPECT_EQ((power - one).count(), 4);
+    EXPECT_TRUE(power - (power - one) == one);
 }
 
 TEST(LongInteger, PowerOfTwo)

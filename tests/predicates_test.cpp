@@ -12,6 +12,7 @@
 
 #include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
+#include "geometry/turn.hpp"
 #include "predicates.hpp"
 #include "sweep/arc_boundary.hpp"
 #include "voronoi2d/geometry.hpp"
@@ -30,6 +31,7 @@ namespace {
 using voronoi2d::Point;
 using voronoi2d::detail::CircleFormation;
 using voronoi2d::detail::EventOrder;
+using voronoi2d::detail::robust_cross_product;
 using voronoi2d::detail::turn_of;
 using voronoi2d::detail::TurnType;
 using Site   = voronoi2d::detail::SiteEvent;
@@ -108,6 +110,18 @@ void expect_places(const Border &border, const std::vector<std::pair<Site, bool>
 }
 
 } // namespace
+
+TEST(Predicates, CrossProductNeeds65Bits)
+{
+    constexpr std::int64_t most = 4294967295;
+    EXPECT_EQ(robust_cross_product<double>(most, -most, most, most), 36893488130239234050.);
+    EXPECT_EQ(robust_cross_product<double>(most, most, most, -most), -36893488130239234050.);
+    // The first sum still fits into 64 bits, the second one does not.
+    EXPECT_EQ(robust_cross_product<double>(most, -most, 2, most), 18446744073709551615.);
+    EXPECT_EQ(robust_cross_product<double>(most, -most, 3, most), 18446744078004518910.);
+    // 2^64 + 2^11 + 1 is closer to 2^64 + 2^12. Rounding both products first would lose the last bit.
+    EXPECT_EQ(robust_cross_product<double>(most, -4194305, 2048, most), 18446744073709555712.);
+}
 
 TEST(Predicates, TurnAtTheEndsOfTheRange)
 {

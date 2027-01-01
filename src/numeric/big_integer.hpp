@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,8 @@ namespace voronoi2d::detail {
 
 /**
  * @brief An integer with at most N chunks of 32 bits that is stored without allocating memory.
+ *
+ * The caller has to choose N so that no result is longer.
  */
 template<std::size_t N>
 class BigInteger
@@ -48,7 +51,7 @@ public:
             this->chunks_[0] = that;
             this->count_     = 1;
         } else if (that < 0) {
-            this->chunks_[0] = -that;
+            this->chunks_[0] = static_cast<std::uint32_t>(-static_cast<std::int64_t>(that));
             this->count_     = -1;
         } else {
             this->count_ = 0;
@@ -332,7 +335,8 @@ private:
             borrow                    = first[i] < chunk || (first[i] == chunk && borrow);
         }
 
-        if (!this->chunks_[this->count_ - 1]) {
+        // Any number of the highest chunks may become zero.
+        while (this->count_ && !this->chunks_[this->count_ - 1]) {
             --this->count_;
         }
 
@@ -346,6 +350,7 @@ private:
      */
     void multiply(ChunkSpan first, ChunkSpan second)
     {
+        assert(first.size() + second.size() - 1 <= N);
         this->count_          = static_cast<std::int32_t>(std::min(N, first.size() + second.size() - 1));
         std::uint64_t current = 0;
         for (std::size_t shift = 0; shift < this->size(); ++shift) {
@@ -369,6 +374,7 @@ private:
      */
     void add_chunk(std::uint64_t chunk)
     {
+        assert(!chunk || this->size() < N);
         if (chunk && this->size() < N) {
             this->chunks_[this->count_] = static_cast<std::uint32_t>(chunk);
             ++this->count_;
@@ -378,12 +384,6 @@ private:
     std::array<std::uint32_t, N> chunks_;
     std::int32_t                 count_;
 };
-
-template<std::size_t N>
-bool is_pos(const BigInteger<N> &that)
-{
-    return that.count() > 0;
-}
 
 template<std::size_t N>
 bool is_neg(const BigInteger<N> &that)

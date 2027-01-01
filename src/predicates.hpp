@@ -9,7 +9,9 @@
 
 #include "circle/circle_event.hpp"
 #include "geometry/site.hpp"
+#include "geometry/turn.hpp"
 #include "numeric/big_integer.hpp"
+#include "numeric/cross_product.hpp"
 #include "numeric/robust_fpt.hpp"
 #include "numeric/ulp_comparison.hpp"
 #include "numeric/wide_exponent_double.hpp"
@@ -24,6 +26,9 @@ namespace voronoi2d::detail {
 
 /// Rounded numbers that are at most so many steps apart count as equal.
 inline constexpr unsigned int max_ulps = 64;
+
+/// It is long enough for every number in the calculation of circles, for all coordinates.
+using LongInteger = BigInteger<66>;
 
 inline double to_double(double that)
 {
@@ -48,104 +53,6 @@ struct ToWideExponentDouble
     {
         const auto [mantissa, exponent] = that.mantissa_and_exponent();
         return WideExponentDouble(mantissa, exponent);
-    }
-};
-
-// Compute robust cross_product: a1 * b2 - b1 * a2.
-// It was mathematically proven that the result is correct
-// with epsilon relative error equal to 1EPS.
-inline double robust_cross_product(std::int64_t a1_, std::int64_t b1_, std::int64_t a2_, std::int64_t b2_)
-{
-    std::uint64_t a1 = static_cast<std::uint64_t>(is_neg(a1_) ? -a1_ : a1_);
-    std::uint64_t b1 = static_cast<std::uint64_t>(is_neg(b1_) ? -b1_ : b1_);
-    std::uint64_t a2 = static_cast<std::uint64_t>(is_neg(a2_) ? -a2_ : a2_);
-    std::uint64_t b2 = static_cast<std::uint64_t>(is_neg(b2_) ? -b2_ : b2_);
-
-    std::uint64_t l = a1 * b2;
-    std::uint64_t r = b1 * a2;
-
-    if (is_neg(a1_) ^ is_neg(b2_)) {
-        if (is_neg(a2_) ^ is_neg(b1_)) {
-            return (l > r) ? -static_cast<double>(l - r) : static_cast<double>(r - l);
-        } else {
-            return -static_cast<double>(l + r);
-        }
-    } else {
-        if (is_neg(a2_) ^ is_neg(b1_)) {
-            return static_cast<double>(l + r);
-        } else {
-            return (l < r) ? -static_cast<double>(r - l) : static_cast<double>(l - r);
-        }
-    }
-}
-
-/**
- * @brief The way from the first vector to the second one.
- *
- * Right is clockwise.
- */
-enum class TurnType {
-    Right    = -1,
-    Straight = 0,
-    Left     = 1
-};
-
-inline bool is_vertical(const Point &point1, const Point &point2)
-{
-    return point1.x == point2.x;
-}
-
-/**
- * @brief Tells whether the site is a vertical segment or a point.
- */
-inline bool is_vertical(const SiteEvent &site)
-{
-    return is_vertical(site.from(), site.to());
-}
-
-/**
- * @brief Returns the turn for the cross product of two vectors.
- */
-template<typename T>
-TurnType turn_of(T value)
-{
-    if (is_zero(value)) {
-        return TurnType::Straight;
-    }
-
-    return is_neg(value) ? TurnType::Right : TurnType::Left;
-}
-
-/**
- * @brief Returns the turn from the vector (x1, y1) to (x2, y2).
- */
-inline TurnType turn_of(std::int64_t x1, std::int64_t y1, std::int64_t x2, std::int64_t y2)
-{
-    return turn_of(robust_cross_product(x1, y1, x2, y2));
-}
-
-/**
- * @brief Returns the turn in the middle point on the way through three points.
- */
-inline TurnType turn_of(const Point &point1, const Point &point2, const Point &point3)
-{
-    return turn_of(static_cast<std::int64_t>(point1.x) - point2.x, static_cast<std::int64_t>(point1.y) - point2.y,
-                   static_cast<std::int64_t>(point2.x) - point3.x, static_cast<std::int64_t>(point2.y) - point3.y);
-}
-
-/**
- * @brief The order in which the sweepline gets to points, from the left and for the same x from below.
- */
-class PointOrder
-{
-public:
-    bool operator()(const Point &first, const Point &second) const
-    {
-        if (first.x == second.x) {
-            return first.y < second.y;
-        }
-
-        return first.x < second.x;
     }
 };
 
@@ -321,11 +228,11 @@ private:
                 k = (k - b1) / (a1 * a1);
             }
             // The relative error is at most 7EPS.
-            return k *
-                   robust_cross_product(static_cast<std::int64_t>(segment1.x) - static_cast<std::int64_t>(segment0.x),
-                                        static_cast<std::int64_t>(segment1.y) - static_cast<std::int64_t>(segment0.y),
-                                        static_cast<std::int64_t>(point.x) - static_cast<std::int64_t>(segment0.x),
-                                        static_cast<std::int64_t>(point.y) - static_cast<std::int64_t>(segment0.y));
+            return k * robust_cross_product<double>(
+                           static_cast<std::int64_t>(segment1.x) - static_cast<std::int64_t>(segment0.x),
+                           static_cast<std::int64_t>(segment1.y) - static_cast<std::int64_t>(segment0.y),
+                           static_cast<std::int64_t>(point.x) - static_cast<std::int64_t>(segment0.x),
+                           static_cast<std::int64_t>(point.y) - static_cast<std::int64_t>(segment0.y));
         }
     }
 
@@ -355,11 +262,7 @@ private:
             }
             return UNDEFINED;
         } else {
-            TurnType orientation =
-                turn_of(static_cast<std::int64_t>(segment_end.x) - static_cast<std::int64_t>(segment_start.x),
-                        static_cast<std::int64_t>(segment_end.y) - static_cast<std::int64_t>(segment_start.y),
-                        static_cast<std::int64_t>(new_point.x) - static_cast<std::int64_t>(site_point.x),
-                        static_cast<std::int64_t>(new_point.y) - static_cast<std::int64_t>(site_point.y));
+            TurnType orientation = turn_of(segment_end - segment_start, new_point - site_point);
             if (orientation == TurnType::Left) {
                 if (!right_site.is_reversed()) {
                     return reverse_order ? LESS : UNDEFINED;
@@ -531,7 +434,7 @@ public:
              bool             recompute_c_y         = true,
              bool             recompute_rightmost_x = true)
     {
-        BigInteger<64> dif_x[3], dif_y[3], sum_x[2], sum_y[2];
+        LongInteger dif_x[3], dif_y[3], sum_x[2], sum_y[2];
         dif_x[0]              = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x);
         dif_x[1]              = static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site3.from().x);
         dif_x[2]              = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site3.from().x);
@@ -542,20 +445,20 @@ public:
         sum_x[1]              = static_cast<std::int64_t>(site2.from().x) + static_cast<std::int64_t>(site3.from().x);
         sum_y[0]              = static_cast<std::int64_t>(site1.from().y) + static_cast<std::int64_t>(site2.from().y);
         sum_y[1]              = static_cast<std::int64_t>(site2.from().y) + static_cast<std::int64_t>(site3.from().y);
-        double inv_denom      = 0.5 / to_double(static_cast<BigInteger<64>>(dif_x[0] * dif_y[1] - dif_x[1] * dif_y[0]));
-        BigInteger<64> numer1 = dif_x[0] * sum_x[0] + dif_y[0] * sum_y[0];
-        BigInteger<64> numer2 = dif_x[1] * sum_x[1] + dif_y[1] * sum_y[1];
+        double      inv_denom = 0.5 / to_double(static_cast<LongInteger>(dif_x[0] * dif_y[1] - dif_x[1] * dif_y[0]));
+        LongInteger numer1    = dif_x[0] * sum_x[0] + dif_y[0] * sum_y[0];
+        LongInteger numer2    = dif_x[1] * sum_x[1] + dif_y[1] * sum_y[1];
 
         if (recompute_c_x || recompute_rightmost_x) {
-            BigInteger<64> c_x = numer1 * dif_y[1] - numer2 * dif_y[0];
+            LongInteger c_x = numer1 * dif_y[1] - numer2 * dif_y[0];
             circle.x(to_double(c_x) * inv_denom);
 
             if (recompute_rightmost_x) {
                 // Evaluate radius of the circle.
-                BigInteger<64> sqr_r = (dif_x[0] * dif_x[0] + dif_y[0] * dif_y[0]) *
-                                       (dif_x[1] * dif_x[1] + dif_y[1] * dif_y[1]) *
-                                       (dif_x[2] * dif_x[2] + dif_y[2] * dif_y[2]);
-                double         r     = get_sqrt(to_double(sqr_r));
+                LongInteger sqr_r = (dif_x[0] * dif_x[0] + dif_y[0] * dif_y[0]) *
+                                    (dif_x[1] * dif_x[1] + dif_y[1] * dif_y[1]) *
+                                    (dif_x[2] * dif_x[2] + dif_y[2] * dif_y[2]);
+                double      r     = get_sqrt(to_double(sqr_r));
 
                 // If c_x >= 0 then rightmost_x = c_x + r,
                 // else rightmost_x = (c_x * c_x - r * r) / (c_x - r).
@@ -567,15 +470,15 @@ public:
                         circle.rightmost_x(circle.x() - r * inv_denom);
                     }
                 } else {
-                    BigInteger<64> numer       = c_x * c_x - sqr_r;
-                    double         rightmost_x = to_double(numer) * inv_denom / (to_double(c_x) + r);
+                    LongInteger numer       = c_x * c_x - sqr_r;
+                    double      rightmost_x = to_double(numer) * inv_denom / (to_double(c_x) + r);
                     circle.rightmost_x(rightmost_x);
                 }
             }
         }
 
         if (recompute_c_y) {
-            BigInteger<64> c_y = numer2 * dif_x[0] - numer1 * dif_x[1];
+            LongInteger c_y = numer2 * dif_x[0] - numer1 * dif_x[1];
             circle.y(to_double(c_y) * inv_denom);
         }
     }
@@ -590,34 +493,34 @@ public:
              bool             recompute_c_y         = true,
              bool             recompute_rightmost_x = true)
     {
-        BigInteger<64> cA[4], cB[4];
-        BigInteger<64> line_a   = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y);
-        BigInteger<64> line_b   = static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x);
-        BigInteger<64> segm_len = line_a * line_a + line_b * line_b;
-        BigInteger<64> vec_x    = static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site1.from().y);
-        BigInteger<64> vec_y    = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x);
-        BigInteger<64> sum_x    = static_cast<std::int64_t>(site1.from().x) + static_cast<std::int64_t>(site2.from().x);
-        BigInteger<64> sum_y    = static_cast<std::int64_t>(site1.from().y) + static_cast<std::int64_t>(site2.from().y);
-        BigInteger<64> teta     = line_a * vec_x + line_b * vec_y;
-        BigInteger<64> denom    = vec_x * line_b - vec_y * line_a;
+        LongInteger cA[4], cB[4];
+        LongInteger line_a   = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y);
+        LongInteger line_b   = static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x);
+        LongInteger segm_len = line_a * line_a + line_b * line_b;
+        LongInteger vec_x    = static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site1.from().y);
+        LongInteger vec_y    = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x);
+        LongInteger sum_x    = static_cast<std::int64_t>(site1.from().x) + static_cast<std::int64_t>(site2.from().x);
+        LongInteger sum_y    = static_cast<std::int64_t>(site1.from().y) + static_cast<std::int64_t>(site2.from().y);
+        LongInteger teta     = line_a * vec_x + line_b * vec_y;
+        LongInteger denom    = vec_x * line_b - vec_y * line_a;
 
-        BigInteger<64> dif0   = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site1.from().y);
-        BigInteger<64> dif1   = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site3.to().x);
-        BigInteger<64> A      = line_a * dif1 - line_b * dif0;
-        dif0                  = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site2.from().y);
-        dif1                  = static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site3.to().x);
-        BigInteger<64> B      = line_a * dif1 - line_b * dif0;
-        BigInteger<64> sum_AB = A + B;
+        LongInteger dif0   = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site1.from().y);
+        LongInteger dif1   = static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site3.to().x);
+        LongInteger A      = line_a * dif1 - line_b * dif0;
+        dif0               = static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site2.from().y);
+        dif1               = static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site3.to().x);
+        LongInteger B      = line_a * dif1 - line_b * dif0;
+        LongInteger sum_AB = A + B;
 
         if (is_zero(denom)) {
-            BigInteger<64> numer = teta * teta - sum_AB * sum_AB;
-            denom                = teta * sum_AB;
-            cA[0]                = denom * sum_x * 2 + numer * vec_x;
-            cB[0]                = segm_len;
-            cA[1]                = denom * sum_AB * 2 + numer * teta;
-            cB[1]                = 1;
-            cA[2]                = denom * sum_y * 2 + numer * vec_y;
-            double inv_denom     = 1.0 / to_double(denom);
+            LongInteger numer = teta * teta - sum_AB * sum_AB;
+            denom             = teta * sum_AB;
+            cA[0]             = denom * sum_x * 2 + numer * vec_x;
+            cB[0]             = segm_len;
+            cA[1]             = denom * sum_AB * 2 + numer * teta;
+            cB[1]             = 1;
+            cA[2]             = denom * sum_y * 2 + numer * vec_y;
+            double inv_denom  = 1.0 / to_double(denom);
             if (recompute_c_x) {
                 c_event.x(0.25 * to_double(cA[0]) * inv_denom);
             }
@@ -631,8 +534,8 @@ public:
             return;
         }
 
-        BigInteger<64> det           = (teta * teta + denom * denom) * A * B * 4;
-        double         inv_denom_sqr = 1.0 / to_double(denom);
+        LongInteger det           = (teta * teta + denom * denom) * A * B * 4;
+        double      inv_denom_sqr = 1.0 / to_double(denom);
         inv_denom_sqr *= inv_denom_sqr;
 
         if (recompute_c_x || recompute_rightmost_x) {
@@ -677,24 +580,24 @@ public:
              bool             recompute_c_y         = true,
              bool             recompute_rightmost_x = true)
     {
-        BigInteger<64> a[2], b[2], c[2], cA[4], cB[4];
-        const Point   &segm_start1 = site2.to();
-        const Point   &segm_end1   = site2.from();
-        const Point   &segm_start2 = site3.from();
-        const Point   &segm_end2   = site3.to();
-        a[0]                       = static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x);
-        b[0]                       = static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y);
-        a[1]                       = static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x);
-        b[1]                       = static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y);
-        BigInteger<64> orientation = a[1] * b[0] - a[0] * b[1];
+        LongInteger  a[2], b[2], c[2], cA[4], cB[4];
+        const Point &segm_start1 = site2.to();
+        const Point &segm_end1   = site2.from();
+        const Point &segm_start2 = site3.from();
+        const Point &segm_end2   = site3.to();
+        a[0]                     = static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x);
+        b[0]                     = static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y);
+        a[1]                     = static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x);
+        b[1]                     = static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y);
+        LongInteger orientation  = a[1] * b[0] - a[0] * b[1];
         if (is_zero(orientation)) {
-            double denom = 2.0 * to_double(static_cast<BigInteger<64>>(a[0] * a[0] + b[0] * b[0]));
+            double denom = 2.0 * to_double(static_cast<LongInteger>(a[0] * a[0] + b[0] * b[0]));
             c[0] = b[0] * (static_cast<std::int64_t>(segm_start2.x) - static_cast<std::int64_t>(segm_start1.x)) -
                    a[0] * (static_cast<std::int64_t>(segm_start2.y) - static_cast<std::int64_t>(segm_start1.y));
-            BigInteger<64> dx =
+            LongInteger dx =
                 a[0] * (static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(segm_start1.y)) -
                 b[0] * (static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(segm_start1.x));
-            BigInteger<64> dy =
+            LongInteger dy =
                 b[0] * (static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(segm_start2.x)) -
                 a[0] * (static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(segm_start2.y));
             cB[0] = dx * dy;
@@ -735,12 +638,12 @@ public:
             }
             return;
         }
-        c[0]              = b[0] * segm_end1.x - a[0] * segm_end1.y;
-        c[1]              = a[1] * segm_end2.y - b[1] * segm_end2.x;
-        BigInteger<64> ix = a[0] * c[1] + a[1] * c[0];
-        BigInteger<64> iy = b[0] * c[1] + b[1] * c[0];
-        BigInteger<64> dx = ix - orientation * site1.from().x;
-        BigInteger<64> dy = iy - orientation * site1.from().y;
+        c[0]           = b[0] * segm_end1.x - a[0] * segm_end1.y;
+        c[1]           = a[1] * segm_end2.y - b[1] * segm_end2.x;
+        LongInteger ix = a[0] * c[1] + a[1] * c[0];
+        LongInteger iy = b[0] * c[1] + b[1] * c[0];
+        LongInteger dx = ix - orientation * site1.from().x;
+        LongInteger dy = iy - orientation * site1.from().y;
         if (is_zero(dx) && is_zero(dy)) {
             double denom = to_double(orientation);
             double c_x   = to_double(ix) / denom;
@@ -749,23 +652,23 @@ public:
             return;
         }
 
-        BigInteger<64> sign = ((point_index == 2) ? 1 : -1) * (is_neg(orientation) ? 1 : -1);
-        cA[0]               = a[1] * -dx + b[1] * -dy;
-        cA[1]               = a[0] * -dx + b[0] * -dy;
-        cA[2]               = sign;
-        cA[3]               = 0;
-        cB[0]               = a[0] * a[0] + b[0] * b[0];
-        cB[1]               = a[1] * a[1] + b[1] * b[1];
-        cB[2]               = a[0] * a[1] + b[0] * b[1];
-        cB[3]               = (a[0] * dy - b[0] * dx) * (a[1] * dy - b[1] * dx) * -2;
-        double temp         = to_double(sqrt_expr_evaluator_pss4<BigInteger<64>, WideExponentDouble>(cA, cB));
-        double denom        = temp * to_double(orientation);
+        LongInteger sign = ((point_index == 2) ? 1 : -1) * (is_neg(orientation) ? 1 : -1);
+        cA[0]            = a[1] * -dx + b[1] * -dy;
+        cA[1]            = a[0] * -dx + b[0] * -dy;
+        cA[2]            = sign;
+        cA[3]            = 0;
+        cB[0]            = a[0] * a[0] + b[0] * b[0];
+        cB[1]            = a[1] * a[1] + b[1] * b[1];
+        cB[2]            = a[0] * a[1] + b[0] * b[1];
+        cB[3]            = (a[0] * dy - b[0] * dx) * (a[1] * dy - b[1] * dx) * -2;
+        double temp      = to_double(sqrt_expr_evaluator_pss4<LongInteger, WideExponentDouble>(cA, cB));
+        double denom     = temp * to_double(orientation);
 
         if (recompute_c_y) {
             cA[0]     = b[1] * (dx * dx + dy * dy) - iy * (dx * a[1] + dy * b[1]);
             cA[1]     = b[0] * (dx * dx + dy * dy) - iy * (dx * a[0] + dy * b[0]);
             cA[2]     = iy * sign;
-            double cy = to_double(sqrt_expr_evaluator_pss4<BigInteger<64>, WideExponentDouble>(cA, cB));
+            double cy = to_double(sqrt_expr_evaluator_pss4<LongInteger, WideExponentDouble>(cA, cB));
             c_event.y(cy / denom);
         }
 
@@ -775,13 +678,13 @@ public:
             cA[2] = ix * sign;
 
             if (recompute_c_x) {
-                double cx = to_double(sqrt_expr_evaluator_pss4<BigInteger<64>, WideExponentDouble>(cA, cB));
+                double cx = to_double(sqrt_expr_evaluator_pss4<LongInteger, WideExponentDouble>(cA, cB));
                 c_event.x(cx / denom);
             }
 
             if (recompute_rightmost_x) {
                 cA[3]              = orientation * (dx * dx + dy * dy) * (is_neg(temp) ? -1 : 1);
-                double rightmost_x = to_double(sqrt_expr_evaluator_pss4<BigInteger<64>, WideExponentDouble>(cA, cB));
+                double rightmost_x = to_double(sqrt_expr_evaluator_pss4<LongInteger, WideExponentDouble>(cA, cB));
                 c_event.rightmost_x(rightmost_x / denom);
             }
         }
@@ -796,7 +699,7 @@ public:
              bool             recompute_c_y         = true,
              bool             recompute_rightmost_x = true)
     {
-        BigInteger<64> a[3], b[3], c[3], cA[4], cB[4];
+        LongInteger a[3], b[3], c[3], cA[4], cB[4];
         // cA - corresponds to the cross product.
         // cB - corresponds to the squared length.
         a[0] = static_cast<std::int64_t>(site1.to().x) - static_cast<std::int64_t>(site1.from().x);
@@ -927,7 +830,7 @@ private:
         return numer / (lh - rh);
     }
 
-    robust_sqrt_expr<BigInteger<64>, WideExponentDouble, ToWideExponentDouble> sqrt_expr_;
+    robust_sqrt_expr<LongInteger, WideExponentDouble, ToWideExponentDouble> sqrt_expr_;
 };
 
 // Calculates the circle with rounded numbers, and uses the long integers only when the estimated error is large.
@@ -936,15 +839,15 @@ class RoundedCircle
 public:
     void ppp(const SiteEvent &site1, const SiteEvent &site2, const SiteEvent &site3, CircleEvent &c_event)
     {
-        double dif_x1 = to_double(site1.from().x) - to_double(site2.from().x);
-        double dif_x2 = to_double(site2.from().x) - to_double(site3.from().x);
-        double dif_y1 = to_double(site1.from().y) - to_double(site2.from().y);
-        double dif_y2 = to_double(site2.from().y) - to_double(site3.from().y);
-        double orientation =
-            robust_cross_product(static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x),
-                                 static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site3.from().x),
-                                 static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(site2.from().y),
-                                 static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site3.from().y));
+        double dif_x1      = to_double(site1.from().x) - to_double(site2.from().x);
+        double dif_x2      = to_double(site2.from().x) - to_double(site3.from().x);
+        double dif_y1      = to_double(site1.from().y) - to_double(site2.from().y);
+        double dif_y2      = to_double(site2.from().y) - to_double(site3.from().y);
+        double orientation = robust_cross_product<double>(
+            static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x),
+            static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site3.from().x),
+            static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(site2.from().y),
+            static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site3.from().y));
         robust_fpt<double>             inv_orientation(0.5 / orientation, 2.0);
         double                         sum_x1 = to_double(site1.from().x) + to_double(site2.from().x);
         double                         sum_x2 = to_double(site2.from().x) + to_double(site3.from().x);
@@ -984,28 +887,30 @@ public:
         double             vec_x  = to_double(site2.from().y) - to_double(site1.from().y);
         double             vec_y  = to_double(site1.from().x) - to_double(site2.from().x);
         robust_fpt<double> teta(
-            robust_cross_product(static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
-                                 static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x),
-                                 static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site1.from().x),
-                                 static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site1.from().y)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
+                static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x),
+                static_cast<std::int64_t>(site2.from().x) - static_cast<std::int64_t>(site1.from().x),
+                static_cast<std::int64_t>(site2.from().y) - static_cast<std::int64_t>(site1.from().y)),
             1.0);
-        robust_fpt<double> A(
-            robust_cross_product(static_cast<std::int64_t>(site3.from().y) - static_cast<std::int64_t>(site3.to().y),
+        robust_fpt<double> A(robust_cross_product<double>(
+                                 static_cast<std::int64_t>(site3.from().y) - static_cast<std::int64_t>(site3.to().y),
                                  static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x),
                                  static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site1.from().y),
                                  static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site1.from().x)),
-            1.0);
-        robust_fpt<double> B(
-            robust_cross_product(static_cast<std::int64_t>(site3.from().y) - static_cast<std::int64_t>(site3.to().y),
+                             1.0);
+        robust_fpt<double> B(robust_cross_product<double>(
+                                 static_cast<std::int64_t>(site3.from().y) - static_cast<std::int64_t>(site3.to().y),
                                  static_cast<std::int64_t>(site3.from().x) - static_cast<std::int64_t>(site3.to().x),
                                  static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site2.from().y),
                                  static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site2.from().x)),
-            1.0);
+                             1.0);
         robust_fpt<double> denom(
-            robust_cross_product(static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(site2.from().y),
-                                 static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x),
-                                 static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
-                                 static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(site2.from().y),
+                static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(site2.from().x),
+                static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
+                static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x)),
             1.0);
         robust_fpt<double>             inv_segm_len(1.0 / get_sqrt(line_a * line_a + line_b * line_b), 3.0);
         robust_dif<robust_fpt<double>> t;
@@ -1058,27 +963,28 @@ public:
         double             b2          = to_double(segm_end2.y) - to_double(segm_start2.y);
         bool               recompute_c_x, recompute_c_y, recompute_rightmost_x;
         robust_fpt<double> orientation(
-            robust_cross_product(static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
-                                 static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
-                                 static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
-                                 static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
+                static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
+                static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
+                static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x)),
             1.0);
         if (turn_of(orientation) == TurnType::Straight) {
             robust_fpt<double> a(a1 * a1 + b1 * b1, 2.0);
             robust_fpt<double> c(
-                robust_cross_product(
+                robust_cross_product<double>(
                     static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
                     static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
                     static_cast<std::int64_t>(segm_start2.y) - static_cast<std::int64_t>(segm_start1.y),
                     static_cast<std::int64_t>(segm_start2.x) - static_cast<std::int64_t>(segm_start1.x)),
                 1.0);
             robust_fpt<double> det(
-                robust_cross_product(
+                robust_cross_product<double>(
                     static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
                     static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
                     static_cast<std::int64_t>(site1.from().x) - static_cast<std::int64_t>(segm_start1.x),
                     static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(segm_start1.y)) *
-                    robust_cross_product(
+                    robust_cross_product<double>(
                         static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
                         static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
                         static_cast<std::int64_t>(site1.from().y) - static_cast<std::int64_t>(segm_start2.y),
@@ -1115,43 +1021,43 @@ public:
         } else {
             robust_fpt<double> sqr_sum1(get_sqrt(a1 * a1 + b1 * b1), 2.0);
             robust_fpt<double> sqr_sum2(get_sqrt(a2 * a2 + b2 * b2), 2.0);
-            robust_fpt<double> a(
-                robust_cross_product(static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
+            robust_fpt<double> a(robust_cross_product<double>(
+                                     static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
                                      static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
                                      static_cast<std::int64_t>(segm_start2.y) - static_cast<std::int64_t>(segm_end2.y),
                                      static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x)),
-                1.0);
+                                 1.0);
             if (!is_neg(a)) {
                 a += sqr_sum1 * sqr_sum2;
             } else {
                 a = (orientation * orientation) / (sqr_sum1 * sqr_sum2 - a);
             }
             robust_fpt<double> or1(
-                robust_cross_product(static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
-                                     static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
-                                     static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(site1.from().y),
-                                     static_cast<std::int64_t>(segm_end1.x) -
-                                         static_cast<std::int64_t>(site1.from().x)),
+                robust_cross_product<double>(
+                    static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
+                    static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
+                    static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(site1.from().y),
+                    static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(site1.from().x)),
                 1.0);
             robust_fpt<double> or2(
-                robust_cross_product(static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x),
-                                     static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
-                                     static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(site1.from().x),
-                                     static_cast<std::int64_t>(segm_end2.y) -
-                                         static_cast<std::int64_t>(site1.from().y)),
+                robust_cross_product<double>(
+                    static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x),
+                    static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
+                    static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(site1.from().x),
+                    static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(site1.from().y)),
                 1.0);
             robust_fpt<double> det = robust_fpt<double>(2.0) * a * or1 * or2;
-            robust_fpt<double> c1(
-                robust_cross_product(static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
-                                     static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
-                                     static_cast<std::int64_t>(segm_end1.y), static_cast<std::int64_t>(segm_end1.x)),
-                1.0);
-            robust_fpt<double> c2(
-                robust_cross_product(static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x),
-                                     static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
-                                     static_cast<std::int64_t>(segm_end2.x), static_cast<std::int64_t>(segm_end2.y)),
-                1.0);
-            robust_fpt<double>             inv_orientation = robust_fpt<double>(1.0) / orientation;
+            robust_fpt<double> c1(robust_cross_product<double>(
+                                      static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
+                                      static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
+                                      static_cast<std::int64_t>(segm_end1.y), static_cast<std::int64_t>(segm_end1.x)),
+                                  1.0);
+            robust_fpt<double> c2(robust_cross_product<double>(
+                                      static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x),
+                                      static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
+                                      static_cast<std::int64_t>(segm_end2.x), static_cast<std::int64_t>(segm_end2.y)),
+                                  1.0);
+            robust_fpt<double> inv_orientation = robust_fpt<double>(1.0) / orientation;
             robust_dif<robust_fpt<double>> t, b, ix, iy;
             ix += robust_fpt<double>(a2) * c1 * inv_orientation;
             ix += robust_fpt<double>(a1) * c2 * inv_orientation;
@@ -1164,17 +1070,17 @@ public:
             b += iy * (robust_fpt<double>(b2) * sqr_sum1);
             b -= sqr_sum1 *
                  robust_fpt<double>(
-                     robust_cross_product(
+                     robust_cross_product<double>(
                          static_cast<std::int64_t>(segm_end2.x) - static_cast<std::int64_t>(segm_start2.x),
                          static_cast<std::int64_t>(segm_end2.y) - static_cast<std::int64_t>(segm_start2.y),
-                         static_cast<std::int64_t>(-site1.from().y), static_cast<std::int64_t>(site1.from().x)),
+                         -static_cast<std::int64_t>(site1.from().y), static_cast<std::int64_t>(site1.from().x)),
                      1.0);
             b -= sqr_sum2 *
                  robust_fpt<double>(
-                     robust_cross_product(
+                     robust_cross_product<double>(
                          static_cast<std::int64_t>(segm_end1.x) - static_cast<std::int64_t>(segm_start1.x),
                          static_cast<std::int64_t>(segm_end1.y) - static_cast<std::int64_t>(segm_start1.y),
-                         static_cast<std::int64_t>(-site1.from().y), static_cast<std::int64_t>(site1.from().x)),
+                         -static_cast<std::int64_t>(site1.from().y), static_cast<std::int64_t>(site1.from().x)),
                      1.0);
             t -= b;
             if (point_index == 2) {
@@ -1212,36 +1118,42 @@ public:
     {
         robust_fpt<double> a1(to_double(site1.to().x) - to_double(site1.from().x));
         robust_fpt<double> b1(to_double(site1.to().y) - to_double(site1.from().y));
-        robust_fpt<double> c1(robust_cross_product(site1.from().x, site1.from().y, site1.to().x, site1.to().y), 1.0);
+        robust_fpt<double> c1(robust_cross_product<double>(site1.from().x, site1.from().y, site1.to().x, site1.to().y),
+                              1.0);
 
         robust_fpt<double> a2(to_double(site2.to().x) - to_double(site2.from().x));
         robust_fpt<double> b2(to_double(site2.to().y) - to_double(site2.from().y));
-        robust_fpt<double> c2(robust_cross_product(site2.from().x, site2.from().y, site2.to().x, site2.to().y), 1.0);
+        robust_fpt<double> c2(robust_cross_product<double>(site2.from().x, site2.from().y, site2.to().x, site2.to().y),
+                              1.0);
 
         robust_fpt<double> a3(to_double(site3.to().x) - to_double(site3.from().x));
         robust_fpt<double> b3(to_double(site3.to().y) - to_double(site3.from().y));
-        robust_fpt<double> c3(robust_cross_product(site3.from().x, site3.from().y, site3.to().x, site3.to().y), 1.0);
+        robust_fpt<double> c3(robust_cross_product<double>(site3.from().x, site3.from().y, site3.to().x, site3.to().y),
+                              1.0);
 
         robust_fpt<double> len1 = (a1 * a1 + b1 * b1).sqrt();
         robust_fpt<double> len2 = (a2 * a2 + b2 * b2).sqrt();
         robust_fpt<double> len3 = (a3 * a3 + b3 * b3).sqrt();
         robust_fpt<double> cross_12(
-            robust_cross_product(static_cast<std::int64_t>(site1.to().x) - static_cast<std::int64_t>(site1.from().x),
-                                 static_cast<std::int64_t>(site1.to().y) - static_cast<std::int64_t>(site1.from().y),
-                                 static_cast<std::int64_t>(site2.to().x) - static_cast<std::int64_t>(site2.from().x),
-                                 static_cast<std::int64_t>(site2.to().y) - static_cast<std::int64_t>(site2.from().y)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(site1.to().x) - static_cast<std::int64_t>(site1.from().x),
+                static_cast<std::int64_t>(site1.to().y) - static_cast<std::int64_t>(site1.from().y),
+                static_cast<std::int64_t>(site2.to().x) - static_cast<std::int64_t>(site2.from().x),
+                static_cast<std::int64_t>(site2.to().y) - static_cast<std::int64_t>(site2.from().y)),
             1.0);
         robust_fpt<double> cross_23(
-            robust_cross_product(static_cast<std::int64_t>(site2.to().x) - static_cast<std::int64_t>(site2.from().x),
-                                 static_cast<std::int64_t>(site2.to().y) - static_cast<std::int64_t>(site2.from().y),
-                                 static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x),
-                                 static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(site2.to().x) - static_cast<std::int64_t>(site2.from().x),
+                static_cast<std::int64_t>(site2.to().y) - static_cast<std::int64_t>(site2.from().y),
+                static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x),
+                static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y)),
             1.0);
         robust_fpt<double> cross_31(
-            robust_cross_product(static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x),
-                                 static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
-                                 static_cast<std::int64_t>(site1.to().x) - static_cast<std::int64_t>(site1.from().x),
-                                 static_cast<std::int64_t>(site1.to().y) - static_cast<std::int64_t>(site1.from().y)),
+            robust_cross_product<double>(
+                static_cast<std::int64_t>(site3.to().x) - static_cast<std::int64_t>(site3.from().x),
+                static_cast<std::int64_t>(site3.to().y) - static_cast<std::int64_t>(site3.from().y),
+                static_cast<std::int64_t>(site1.to().x) - static_cast<std::int64_t>(site1.from().x),
+                static_cast<std::int64_t>(site1.to().y) - static_cast<std::int64_t>(site1.from().y)),
             1.0);
 
         // denom = cross_12 * len3 + cross_23 * len1 + cross_31 * len2.
