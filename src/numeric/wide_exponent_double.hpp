@@ -32,11 +32,6 @@ public:
         exponent_ += exponent;
     }
 
-    bool is_pos() const
-    {
-        return mantissa_ > 0;
-    }
-
     bool is_neg() const
     {
         return mantissa_ < 0;
@@ -121,24 +116,4 @@ private:
     double mantissa_;
     int    exponent_;
 };
-
-inline WideExponentDouble get_sqrt(const WideExponentDouble &that)
-{
-    return that.sqrt();
-}
-
-inline bool is_pos(const WideExponentDouble &that)
-{
-    return that.is_pos();
-}
-
-inline bool is_neg(const WideExponentDouble &that)
-{
-    return that.is_neg();
-}
-
-inline bool is_zero(const WideExponentDouble &that)
-{
-    return that.is_zero();
-}
 } // namespace voronoi2d::detail

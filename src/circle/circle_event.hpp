@@ -7,6 +7,11 @@
 
 #pragma once
 
+#include "geometry/site.hpp"
+
+#include <array>
+#include <limits>
+
 namespace voronoi2d::detail {
 
 /**
@@ -19,12 +24,14 @@ namespace voronoi2d::detail {
 class CircleEvent
 {
 public:
-    CircleEvent() : is_active_(true) {}
+    CircleEvent() : has_exact_center_(false), is_accurate_(true), is_active_(true) {}
 
     CircleEvent(double x, double y, double rightmost_x) :
         center_x_(x),
         center_y_(y),
         rightmost_x_(rightmost_x),
+        has_exact_center_(false),
+        is_accurate_(true),
         is_active_(true)
     {}
 
@@ -55,9 +62,65 @@ public:
         return rightmost_x_;
     }
 
-    CircleEvent &rightmost_x(double rightmost_x)
+    double rightmost_x_rest() const
     {
-        rightmost_x_ = rightmost_x;
+        return rightmost_x_rest_;
+    }
+
+    CircleEvent &rightmost_x(double rightmost_x, double rest = 0)
+    {
+        rightmost_x_      = rightmost_x;
+        rightmost_x_rest_ = rest;
+        return *this;
+    }
+
+    float rightmost_x_error() const
+    {
+        return rightmost_x_error_;
+    }
+
+    CircleEvent &rightmost_x_error(float rightmost_x_error)
+    {
+        rightmost_x_error_ = rightmost_x_error;
+        return *this;
+    }
+
+    const SiteEvent &site(int index) const
+    {
+        return *sites_[index];
+    }
+
+    /**
+     * @brief The sites are not copied, so they have to live as long as the circle.
+     */
+    CircleEvent &sites(const SiteEvent *site1, const SiteEvent *site2, const SiteEvent *site3)
+    {
+        sites_ = {site1, site2, site3};
+        return *this;
+    }
+
+    bool has_exact_center() const
+    {
+        return has_exact_center_;
+    }
+
+    CircleEvent &has_exact_center(bool has_exact_center)
+    {
+        has_exact_center_ = has_exact_center;
+        return *this;
+    }
+
+    /**
+     * @brief Returns true if decisions with rounded numbers may use the coordinates.
+     */
+    bool is_accurate() const
+    {
+        return is_accurate_;
+    }
+
+    CircleEvent &is_accurate(bool is_accurate)
+    {
+        is_accurate_ = is_accurate;
         return *this;
     }
 
@@ -76,9 +139,15 @@ public:
     }
 
 private:
-    double center_x_;
-    double center_y_;
-    double rightmost_x_;
-    bool   is_active_;
+    double                           center_x_;
+    double                           center_y_;
+    double                           rightmost_x_;
+    double                           rightmost_x_rest_ = 0;
+    std::array<const SiteEvent *, 3> sites_            = {};
+    bool                             has_exact_center_;
+    bool                             is_accurate_;
+    /// It is small, so the event does not get longer.
+    float rightmost_x_error_ = std::numeric_limits<float>::infinity();
+    bool  is_active_;
 };
 } // namespace voronoi2d::detail

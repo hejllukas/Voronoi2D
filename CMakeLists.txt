@@ -6,6 +6,8 @@ option(VORONOI2D_INSTALL "Install the library" ${PROJECT_IS_TOP_LEVEL})
 
 add_library(voronoi2d STATIC
     src/build.cpp
+    src/circle/circle_check.cpp
+    src/circle/circle_decisions.cpp
     src/diagram_builder.cpp
     src/find_conflict.cpp
     src/sweep/sweep_diagram.cpp

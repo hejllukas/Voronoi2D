@@ -104,6 +104,14 @@ void Sweepline<Decisions>::init_sites_queue()
         site_events_[i].sorted_index(i);
     }
 
+    directed_sites_.clear();
+    directed_sites_.reserve(2 * site_events_.size());
+    for (const SiteEvent &site : site_events_) {
+        directed_sites_.push_back(site);
+        directed_sites_.push_back(site);
+        directed_sites_.back().reverse();
+    }
+
     site_event_iterator_ = site_events_.begin();
 }
 
@@ -352,7 +360,7 @@ void Sweepline<Decisions>::activate_circle_event(const SiteEvent &site1,
                                                  NodeIterator     bisector_node)
 {
     CircleEvent circle;
-    if (form_circle_(site1, site2, site3, circle)) {
+    if (form_circle_(directed_site(site1), directed_site(site2), directed_site(site3), circle)) {
         QueuedCircle &event = circle_events_.push({circle, bisector_node});
         bisector_node->second.circle_event(&event.circle);
     }

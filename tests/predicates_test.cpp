@@ -10,7 +10,9 @@
  * @brief Answers of the predicates that were calculated by hand.
  */
 
+#include "circle/circle_check.hpp"
 #include "circle/circle_event.hpp"
+#include "circle/circle_formation.hpp"
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
 #include "predicates.hpp"
@@ -34,9 +36,10 @@ using voronoi2d::detail::EventOrder;
 using voronoi2d::detail::robust_cross_product;
 using voronoi2d::detail::turn_of;
 using voronoi2d::detail::TurnType;
-using Site   = voronoi2d::detail::SiteEvent;
-using Circle = voronoi2d::detail::CircleEvent;
-using Border = voronoi2d::detail::ArcBoundary;
+using Site     = voronoi2d::detail::SiteEvent;
+using Circle   = voronoi2d::detail::CircleEvent;
+using Border   = voronoi2d::detail::ArcBoundary;
+using Position = voronoi2d::detail::CircleCheck::CircleCenter;
 
 constexpr std::int32_t lowest  = std::numeric_limits<std::int32_t>::min();
 constexpr std::int32_t highest = std::numeric_limits<std::int32_t>::max();
@@ -60,7 +63,18 @@ Site reversed(Site result, std::size_t index)
 }
 
 /**
- * @brief Checks both ways of the calculation, the second one uses long integers.
+ * @brief Never finds the center, so the circle is calculated with exact numbers.
+ */
+struct UncertainStart
+{
+    static Position calculate(const Circle &)
+    {
+        return {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
+    }
+};
+
+/**
+ * @brief Checks both ways of the calculation, the second one never trusts double.
  */
 void expect_circles(
     const Site &first, const Site &second, const Site &third, bool exists, double x, double y, double right_edge)
@@ -68,7 +82,7 @@ void expect_circles(
     Circle circle;
     Circle exact_circle;
     EXPECT_EQ(CircleFormation<>()(first, second, third, circle), exists);
-    EXPECT_EQ(CircleFormation<voronoi2d::detail::ExactCircle>()(first, second, third, exact_circle), exists);
+    EXPECT_EQ((CircleFormation<UncertainStart, UncertainStart>()(first, second, third, exact_circle)), exists);
     if (exists) {
         for (const Circle &result : {circle, exact_circle}) {
             EXPECT_DOUBLE_EQ(result.x(), x);

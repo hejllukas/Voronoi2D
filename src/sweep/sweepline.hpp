@@ -8,6 +8,7 @@
 #pragma once
 
 #include "circle/circle_event.hpp"
+#include "circle/circle_formation.hpp"
 #include "geometry/site.hpp"
 #include "geometry/turn.hpp"
 #include "predicates.hpp"
@@ -160,6 +161,14 @@ private:
                                 SweepDiagram    &output);
 
     /**
+     * @brief Returns the same site from the list where it does not move.
+     */
+    const SiteEvent &directed_site(const SiteEvent &site) const
+    {
+        return directed_sites_[2 * site.sorted_index() + site.is_reversed()];
+    }
+
+    /**
      * @brief Adds the event in which the arc of the second site ends, if there is one. The node is the boundary between
      * the second and the third site.
      */
@@ -185,6 +194,8 @@ private:
     };
 
     std::vector<SiteEvent> site_events_;
+    /// Every site twice, as it is and with the opposite direction. The circles refer to them.
+    std::vector<SiteEvent> directed_sites_;
     SiteIterator           site_event_iterator_;
     using EndpointQueue = std::priority_queue<PendingEndpoint, std::vector<PendingEndpoint>, PendingEndpointOrder>;
     EndpointQueue   pending_endpoints_;
